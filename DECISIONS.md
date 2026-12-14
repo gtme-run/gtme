@@ -2800,6 +2800,66 @@ not list `--concurrency`, though §8's prose and §11's acceptance use it.
 that quote the changed lines are updated, and `docs/reference` is
 regenerated.
 
+### 2026-11-11 — The console answers review and compose steps too (ADR-067)
+
+**Question:** ADR-067 (3) gave the console Approve and Reject for a
+`human/filter` record and only Ask for the other participant steps. A
+`human/review` grades a value an earlier step drafted, and a
+`human/compose` writes a field, or rewrites one with `of:`. Those are the
+steps a person reviewing or writing copy uses, and typing `gtme answer
+--set copy.first_line="…"` once per record is the chore the console exists
+to remove.
+**Choice:** The console reads each waiting record's `outputs` from `gtme
+show --pending` (`copy.grade=ship|rewrite|drop`, `copy.first_line=<text>`)
+and draws a control per output: a field with a closed set of labels gets
+one button per label, any other field a text box. A compose box starts
+from the value its `of:` names, which the record's surface carries, and
+the draft survives redraws as plugin state until it is saved. **Draft with
+Claude** fills the box from the model the console calls through Claude
+Code, prompted with what the step shows the person (its `uses:`), and
+never answers by itself. Saving runs one `gtme answer` with every field,
+and when Claude drafted the text, `--note` says so and says whether the
+person changed it, so `gtme show --provenance` can tell a person's line
+from a suggestion they accepted. The one write is still `gtme answer`,
+pressed by the person, as (3) requires.
+**Why:** The controls come from the binary's own description of what a
+step accepts, so a new label or field needs no console change. The note
+keeps provenance honest about how a line came to be.
+**Spec impact:** None: the console is outside the binary (§13, ADR-067),
+and every answer is one `gtme answer` already validates. Covered by
+`plugin/hooks/console.test.tsx` (a label answers its field; a compose box
+starts from the draft and saves what was typed; Draft with Claude fills
+the box and the save carries the note), and run live in a terminal on a
+fake-drafted pipeline: graded, typed, drafted, saved, collected.
+
+### 2026-11-11 — `show --pending` and `answer` read a pending step the same from any folder (#228)
+
+**Question:** Both verbs re-planned the run's whole recorded pipeline to
+learn what the pending step is. Planning reopens the source (a relative
+CSV path resolves against the caller's folder) and resolves every step's
+adapter (against the caller's `HOME`), so run from anywhere but the
+pipeline's folder with its `HOME`, `answer` failed opening the CSV and
+`show --pending` printed "pending with its provider, not a participant —
+`gtme run` collects it" for a `human/*` step. It printed that for any
+failure, because `showPending` read every error from the lookup as a
+deferred adapter batch.
+**Choice:** `participantStep` resolves only the named step, with
+`planner.ResolveStep`, taking the entity type a participant step inherits
+from the identities waiting at it in the ledger. A step that is not a
+participant's returns a `notParticipantError`, and `showPending` prints the
+provider line for that error alone and returns any other. The refusal's
+text and exit code are unchanged.
+**Why:** What waits is ledger state (§8, ADR-049), and reading it should
+not depend on files or installs the step being answered never touches.
+The records waiting at a step are of its segment's type, so the ledger is
+the authority on what the full plan used to work out. The source and the
+other steps are what made the answer depend on where the command ran.
+**Spec impact:** None. This brings both verbs to §8, which describes them
+as reads of ledger state. Covered by `TestPendingReadsFromAnywhere` and
+`TestPendingReadsUnderAnotherHome` (both fail before the change), and the
+provider line on a real deferred step by a new check in
+`TestDeferredStepEndsTheRunPendingAndRunCollects`.
+
 ### 2026-10-02 — Runner-owned steps' declared needs meet the contract walk (#117)
 
 **Question:** SPEC §7 and §10a say a SQL step's `with: {uses: [...]}`
@@ -5550,6 +5610,145 @@ the preflight session hits it first.
 **Spec impact:** AMEND §10 item 6 (the lead-field set, spellings, the
 duplicate refusal, the new preflight check), §11 (M38 queued),
 Changelog (v0.63). No wire, schema, ledger or exit-code change.
+
+### ADR-067: The Claude Code plugin carries a console — a client of the CLI beside the chat
+**Status:** Proposed (2026-11-11 — from a prototype built and tested
+against real runs; human-approved by merging this packet)
+**Context:** Most gtme runs started from Claude Code are started by the
+agent, and Claude Code collapses a tool call's output to one line by
+default. The person watching sees "Running…" and then a folded receipt:
+which step a run is on, what it has spent, and whether anything is
+waiting on them are all in the ledger and none of it is on screen. The
+gap is sharpest at a participant step. The agent's shell has no TTY, so
+every `human/*` step it runs ends `pending` (§8, "People and agents
+answer"), and the person learns that only if they read the receipt and
+then type `gtme answer` once per record. Claude Code plugins can now
+carry a *mod*: a hooks module that runs inside Claude Code and draws a
+pane beside the chat, a band above the prompt, toasts and notifications,
+and runs local processes. §13 lists "dashboards or any UI" as a v0
+non-goal, excepting only a one-shot static render (`plan --viz`, ADR-051),
+and a pane that refreshes and takes button presses is neither.
+**Decision:** (1) **The plugin in `plugin/` carries one hooks module,
+the console.** `/gtme` opens a pane; a `gtme run` or `gtme answer` the
+agent runs opens it by itself. It shows the latest run's pipeline as a
+row of steps, each waiting, running, done or waiting on a person, with
+the receipt's counts per step, spend, the receipt's total and notes,
+and recent runs. A band above the prompt names the step in flight while
+a run executes and the number of records waiting while a run is
+`pending`. A toast reports how a run ended; a run that ends waiting on a
+person also sends a desktop notification. (2) **Every fact comes from the
+binary.** The console calls `gtme query --format ndjson`, `gtme runs
+RUN_ID` and `gtme show --run RUN_ID --pending`, never the ledger file;
+the ledger schema it reads is §3's public read surface, the one `help
+--agent` already publishes for agents. It refreshes once a second while
+a gtme command runs, from Claude Code's own timer. (3) **Its one write
+is `gtme answer`, and only a person's press makes it.** A record waiting
+at a `human/filter` step has Approve and Reject, which run `gtme answer
+RUN STEP KEY --set pass=… --set reason=… --as console`. Every waiting
+record has Ask, which hands the record to the agent for a recommendation
+and tells it not to answer. Once every record is answered, Collect asks
+the agent to run the pipeline again, which collects as §8 says. The
+console never runs `gtme run` itself, so the arm gate stays where the
+`run-pipeline` skill puts it. (4) **It follows the command.** The
+console runs gtme with the `GTME_LEDGER`, `GTME_HOME` and `HOME` the
+agent's last gtme command set (shell variables in that command
+expanded), and from the folder that command `cd`'d into; it switches to
+a named ledger only when that file exists. (5) **It can be turned off.**
+`plugin.json` declares a `console` boolean in `userConfig` (default
+on); off, the module registers nothing and the skills are unchanged.
+(6) **No binary ships in the plugin.** A plugin with a `bin/` directory
+cannot be installed on every Claude Code surface the skills reach today;
+the console finds `gtme` on `PATH` and says how to install it when it is
+not there. (7) **Tests.** `plugin/hooks/console.test.tsx` runs under
+`claude plugin test`: it answers every `gtme` call from a fake ledger
+and asserts that Approve runs the `gtme answer` above from the command's
+folder and environment, on the terminal and desktop surfaces. The
+plugin's version still tracks the binary's tag.
+**Consequences:** A person can watch an agent-run pipeline step by step
+and answer a participant step without leaving the chat or typing a
+command per record. The console is a client of the CLI, not part of
+gtme: a second implementation of the binary owes it nothing beyond the
+read verbs and `gtme answer` it already must provide, and the binary has
+no new verb, flag, output or state. The prototype found that `gtme show
+--pending` and `gtme answer` rebuild a run's plan from its recorded
+config and so depend on the caller's working directory (a relative
+source path) and `HOME` (installed adapters). From elsewhere they report
+a participant step as "pending with its provider", because
+`internal/cli/show.go` replaces the rebuild's error with that message.
+(4) works around it; the binary's fix is issue #228, fixed by PR #229. The console needs a Claude Code version that loads mods;
+an older one installs the plugin and runs the skills without it.
+**Rejected:** *A dashboard served by the binary* — a process, a port and
+retained state in gtme itself, which §13 still rules out. *Reading the
+ledger file directly* — it would couple the plugin to the schema's
+internals and bypass the one read surface agents are given. *Buttons
+that run `gtme run`* — arming is a judgment the skill gates on the dry-run
+receipt, and a button would make it a click. *Shipping the binary in the
+plugin's `bin/`* — see (6). *A separate plugin for the console* — a
+second install for the same people, when a `userConfig` toggle gives the
+same choice.
+**Spec impact:** AMEND §13: the "dashboards or any UI" non-goal is about
+the binary, and names the plugin's console (ADR-067) as a client of the
+CLI outside it. Changelog (v0.65). No verb, flag, schema, ledger, wire or
+exit-code change.
+
+### ADR-068: The console holds the arm gate and the key rule
+**Status:** Proposed (2026-11-11 — from ROADMAP's "Console gates", built
+and run live against a scratch pipeline; human-approved by merging this
+packet)
+**Context:** Two rules in every plugin skill keep an agent from doing
+what a person must decide (START.md): an armed run that reaches a vendor
+follows the person's yes after they read the dry-run receipt, and a key
+never goes on a command line. Both are prose the agent follows. The
+console (ADR-067) sees every Bash command the agent runs before it runs,
+and Claude Code lets it refuse one or ask the person in its own dialog,
+so the rules can be held rather than only stated. ROADMAP's open question
+was how the console knows a pipeline reaches a vendor without planning it
+itself.
+**Decision:** (1) **The arm gate.** When the agent's command runs `gtme
+run PIPELINE` with neither `--dry-run` nor `--simulate`, the console runs
+`gtme plan PIPELINE` first, with the command's folder and environment.
+Plan spends nothing and reaches no network, and its send surface names
+each deliver step's adapter. `csv/deliver` and `group/deliver` are local;
+any other adapter is a vendor. A pipeline that reaches none runs as
+asked. One that reaches a vendor runs only (a) after a dry run of that
+pipeline (`runs.dry = 1`) newer than the pipeline file's last change,
+else the command is refused with the dry-run command to run first, and
+(b) once the person picks **Arm it** in a dialog that names the targets
+and how many sends the dry run resolved. **Not yet**, closing the dialog,
+or anything typed instead refuses it, and the agent is told which. (2)
+**The key rule.** `gtme secret set KEY VALUE` is refused, and the agent
+is told to ask the person to run `gtme secret set KEY`, which prompts
+without echoing. (3) **What counts as a gtme command.** A segment of the
+command (split at `;`, `&&`, `||`, `|`, `&` and newlines) runs gtme only
+when `gtme` is its command, after any `VAR=value` assignments, and a
+heredoc's body is dropped before splitting: prose that mentions gtme is
+not held. (4) **A setting of their own.** `userConfig` gains `gates`
+(default on), separate from `console`: the gates hold whether or not the
+pane is shown. They are registered first, so they judge a command before
+anything else in the plugin sees it run, and a failure in the gate itself
+holds the command rather than letting it through.
+**Consequences:** The two rules become ones Claude Code enforces for an
+agent working through the plugin. A gtme command run outside Claude
+Code, by cron or by hand, is untouched, as is a pipeline whose sends are
+all local. Nothing is added to the binary; the gate reads plan's default
+output, the normative listing of §7 item 4, so a change to its wording
+is a console change too. A headless session (`claude -p`) has no one to
+ask, so an armed run to a vendor there is refused unless the gates are
+off. The prototype caught its own first false positive: a heredoc that
+mentioned `gtme secret set` was held until (3).
+**Rejected:** *Reading the pipeline YAML in the console*: a second
+parser of the format, and blind to built-in adapters' roles. *A typed
+"arm" in the chat*: the skills' own history (DECISIONS.md, 2026-09-07)
+shows a magic word fails both ways. *Holding every armed run*: local
+targets are the agent's to run (START.md), and a gate that asks for every
+CSV would be clicked through.
+**Spec impact:** None. The plugin is outside the binary (§13, ADR-067),
+and every call it makes is a read verb the CLI already has. Covered by
+`plugin/hooks/console.test.tsx` (a key held; a vendor run with no dry
+run held; Arm it lets it run; Not yet holds it; a dry run and a local
+pipeline pass unasked; prose that mentions gtme passes; gates off lets
+everything through), and run live in a terminal: held without a dry run,
+dry run allowed, a key held, and armed by a person's Arm it.
 
 ### ADR-054: `traverse` — a run is a sequence of typed segments, and a type is a file
 **Status:** Accepted (2026-09-05 — design session; answers ADR-008's parked
