@@ -291,3 +291,4 @@ Schema: `spec/schemas/msg-error.schema.json`.
 
 - [Facts have provenance](/concepts/facts)
 - [Two adapter tiers](/concepts/adapter-tiers): Every NDJSON message a process adapter reads and writes
+- [Write a process adapter](/guides/process-adapter): Every message the program and the runner exchange, with its fields

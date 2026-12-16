@@ -10,6 +10,9 @@ learn:
 roles: [operator, builder, agent]
 generated_by: "make docs-reference (cmd/docsgen): gtme help --agent, docs/_adapters.json, the spec/ artifacts, examples/hello.yaml, bundles/, plugin/skills, test/conformance, and each concept page's defines:. Do not edit; fix the source and regenerate."
 links:
+  - to: /concepts/adapter-tiers
+    type: relates-to
+    description: "Defines adapter"
   - to: /concepts/facts
     type: relates-to
     description: "Defines confidence"
@@ -21,7 +24,7 @@ links:
     description: "Defines ledger"
   - to: /concepts/pipeline
     type: relates-to
-    description: "Defines source"
+    description: "Defines pipeline, source, and step"
 ---
 
 # current_values
@@ -49,3 +52,4 @@ FROM current_fields;
 ## Used in
 
 - [Segment](/guides/segment): The view a slice reads each person's latest values from
+- [Adapters fetch, the pipeline decides](/patterns/pipeline-decides): The view both SQL steps read, the latest value of each field on each record

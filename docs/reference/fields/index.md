@@ -12,7 +12,7 @@ generated_by: "make docs-reference (cmd/docsgen): gtme help --agent, docs/_adapt
 links:
   - to: /concepts/adapter-tiers
     type: relates-to
-    description: "Defines adapter"
+    description: "Defines adapter and binding"
   - to: /concepts/canonical-fields
     type: relates-to
     description: "Defines canonical field, field registry, and normalization"
@@ -106,3 +106,4 @@ The 3 types the binary ships, and every canonical field of each. A field name no
 
 - [Canonical fields](/concepts/canonical-fields): Every canonical field per record type, with its type and normalization rule
 - [Types and traverse](/concepts/types-and-traverse): Every type file and its fields
+- [One endpoint, one binding](/patterns/one-endpoint-one-binding)
