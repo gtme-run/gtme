@@ -5786,9 +5786,10 @@ list kept on the company. A company qualified by its people goes company
 → person (traverse) → answers → person → company (`sql/traverse` over
 `works_at`) → `sql/transform` rollup → `sql/filter`, so the stage starts
 and ends on companies. (4) **A vendor call that fits the registry goes
-in the registry.** A call that is a 1:1 fit for one API endpoint, fully
-configurable and returning the endpoint's full output as the registry's
-CONTRIBUTING asks, is a binding in gtme-bindings, not an adapter in a
+in the registry.** A call that is a 1:1 fit for one API endpoint, with
+every documented parameter as config and every field a pipeline could
+use in `provides`, as the registry's CONTRIBUTING asks, is a binding in
+gtme-bindings, not an adapter in a
 campaign folder (ADR-059, ADR-063). (5) **One pipeline is one stage.**
 Qualify accounts in one pipeline, find contacts in the next, handing off
 through a group (the `qualify-group-send` and `account-shape` bundles).
@@ -5799,7 +5800,8 @@ pattern with a pipeline that runs on a scratch ledger. `create-adapter`
 drops "computation → process adapter" and its "Do not" line now says a
 decision goes in SQL; `create-pipeline` names the patterns and links the
 pages; the Traverse guide shows the round trip. `concepts/adapter-tiers`
-loses "a conditional ... its own computation" from its tier test, and the
+and `start/add-a-vendor` lose "a conditional ... computation" as a reason
+for a process adapter, and the
 Write a process adapter guide, whose worked example routes contacts to
 reps inside the adapter, gets an example that fetches and leaves the
 routing to SQL. The account qualifier is reviewed against these pages. The round trip was run on a scratch ledger
