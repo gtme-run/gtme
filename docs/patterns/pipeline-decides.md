@@ -16,6 +16,9 @@ links:
   - to: /concepts/steps-and-roles
     type: depends-on
     description: sql/transform works in the enrich role and sql/filter in the filter role, like any other step
+  - to: /reference/ledger-schema/current_values
+    type: relates-to
+    description: The view both SQL steps read, the latest value of each field on each record
   - to: /concepts/pipeline
     type: relates-to
     description: The file this pattern keeps readable
@@ -59,11 +62,17 @@ links:
 
 # Adapters fetch, the pipeline decides
 
-**[Adapters](/concepts/adapter-tiers) fetch and send, and every decision about a record is a SQL step in the [pipeline](/concepts/pipeline) file.** An adapter gets data from a vendor or sends to one. Filters, scores, rollups, picks, and knock-outs are `sql/filter` and `sql/transform` steps, so the YAML and its queries are enough to tell why a record passed.
+**[Adapters](/concepts/adapter-tiers) fetch and send, and every decision about a record is a SQL step in the [pipeline](/concepts/pipeline) file.** An adapter gets data from a vendor or sends to one. Filters, scores, rollups, and picks are `sql/filter` and `sql/transform` steps, so the YAML and its queries are enough to tell why a record passed.
 
 ## The pipeline
 
-Here's a pipeline that scores four people and keeps the ones worth contacting. The fetch is `demo/enrich`, the binary's built-in enrichment, which calls no vendor and charges a pretend $0.01 per record so the [receipt](/concepts/runs-and-receipts) has real arithmetic. The last step writes a local `out.csv`. So this spends only pretend money and sends nothing past your disk.
+Here's a pipeline that scores three people and keeps the ones worth contacting. The fetch is `demo/enrich`, the binary's built-in enrichment, which calls no vendor and charges a pretend $0.01 per record so the [receipt](/concepts/runs-and-receipts) has real arithmetic. The last step writes a local `out.csv`, so nothing leaves your disk. Get the sample contacts:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/gtme-run/gtme/main/examples/contacts.csv
+```
+
+Save this as `qualify.yaml`:
 
 ```yaml
 name: qualify
@@ -76,7 +85,7 @@ source:
     columns: { full_name: Full Name, email: Email, title: Title, company_domain: Company Website }
 
 steps:
-  - id: enrich                  # the get: one vendor call per record, no decision
+  - id: enrich                  # the fetch: one vendor call per record, no decision
     use: demo/enrich
     with:
       cost_per_record_usd: 0.01
@@ -119,17 +128,19 @@ gtme run qualify.yaml
 The output is similar to the following:
 
 ```
-run 01MA067ZFMNBGHD8BB1DG9H05X — done
+run 01MA0749E3MSQ8F5CN56AG5R6D — done
 step    adapter        in  out  empty  cached  filtered  failed  cost     avoided
-source  csv/source     0   4    -      0       -         -       $0       -
-enrich  demo/enrich    4   4    -      0       -         -       $0.0400  -
-points  sql/transform  4   4    -      0       -         -       $0       -
-keep    sql/filter     4   2    -      0       2         -       $0       -
-out     csv/deliver    2   2    -      0       -         -       $0       -
-total: $0.0400 (estimated) spent
+source  csv/source     0   3    -      0       -         -       $0       -
+enrich  demo/enrich    3   3    -      0       -         -       $0.0300  -
+points  sql/transform  3   3    -      0       -         -       $0       -
+keep    sql/filter     3   1    -      0       2         -       $0       -
+out     csv/deliver    1   1    -      0       -         -       $0       -
+total: $0.0300 (estimated) spent
 ```
 
-Each job sits in its own [step](/concepts/steps-and-roles). The `enrich` step fetched a `demo.score` for each person and decided nothing. The `points` step added 20 for a VP or Head of title and wrote `qualify.points` as a [fact](/concepts/facts). The `keep` step kept 2 of 4 at 90 or more. Here's every score, from [the ledger](/concepts/ledger):
+Each job sits in its own [step](/concepts/steps-and-roles). The `enrich` step fetched a `demo.score` for each person and decided nothing. The `points` step added 20 for a VP or Head of title and wrote `qualify.points` as a [fact](/concepts/facts). The `keep` step kept 1 of 3 at 90 or more.
+
+Both queries read [`current_values`](/reference/ledger-schema/current_values), the latest value of each field on each record. Here's every score, from [the ledger](/concepts/ledger):
 
 ```sh
 gtme query "SELECT i.identity_key, v.value AS points FROM current_values v
@@ -142,31 +153,30 @@ The output is the following:
 ```
 identity_key       points
 jane.doe@acme.com  120
-dev@umbrella.co    101
 bob@globex.io      89
 carol@initech.dev  69
-4 rows
+3 rows
 ```
 
 Bob missed by one point. To let him through, change `90` to `85` in the `keep` query and run the file again. The output is similar to the following:
 
 ```
-run 01MA0685D8HY6JVN61EC7QZ9HZ — done
+run 01MA0749FM7AC87YMA03AVHAGE — done
 step    adapter        in  out  empty  cached  filtered  failed  cost  avoided
-source  csv/source     0   4    -      0       -         -       $0    -
-enrich  demo/enrich    4   0    -      4       -         -       $0    $0.0400
-points  sql/transform  4   4    -      0       -         -       $0    -
-keep    sql/filter     4   3    -      0       1         -       $0    -
-out     csv/deliver    3   1    -      0       -         -       $0    -
-out: 2 already delivered
-total: $0 spent, $0.0400 avoided via cache (4 records skipped)
+source  csv/source     0   3    -      0       -         -       $0    -
+enrich  demo/enrich    3   0    -      3       -         -       $0    $0.0300
+points  sql/transform  3   3    -      0       -         -       $0    -
+keep    sql/filter     3   2    -      0       1         -       $0    -
+out     csv/deliver    2   1    -      0       -         -       $0    -
+out: 1 already delivered
+total: $0 spent, $0.0300 avoided via cache (3 records skipped)
 ```
 
-The fetch came from the cache, the SQL steps ran again (they never cache), and `out` wrote Bob's row alone. The threshold was one number in the file, and the rerun cost $0. `gtme show bob@globex.io --provenance` names the score's source as `sql/transform @ b2779ce25beb`, the hash of the query that computed it.
+The fetch came from the cache, the SQL steps ran again (they never cache), and `out` added Bob's row alone. Moving the threshold was a one-number edit, and the rerun cost $0. `gtme show bob@globex.io --provenance` names the score's source as `sql/transform @ b2779ce25beb`, the hash of the query that computed it.
 
 ## The shape it replaces
 
-**The same job in one process adapter puts the reasons inside a program.** A [process adapter](/guides/process-adapter) is a script that speaks gtme's wire protocol. Here's the pipeline when one does all of it:
+**The same job in one process adapter puts the reasons inside a program.** A [process adapter](/guides/process-adapter) is a script that gtme runs as a step. Here's the pipeline when one does all of it:
 
 ```yaml
 steps:
@@ -178,19 +188,19 @@ steps:
 
 Its script calls the vendor, adds 20 for a VP title, drops anyone under 90, and keeps the best 25. The receipt still counts what passed, and [`gtme plan`](/concepts/gate-ladder) still shows the step's fields. Neither says why Bob failed. To find out, the next reader opens the script. To move the threshold, someone edits the script and ships a new version of the adapter.
 
-The pipeline shows the order of steps and hides the reasons. An operator or an agent can't change a decision in the script by editing YAML, and can't check one with `gtme query` afterward.
+An operator or an agent can't change that decision by editing YAML, and can't check it with `gtme query` afterward.
 
 ## Why
 
-**SQL is where the decisions are readable, so it's where they go.** The decision record [ADR-069](/decisions#adr-069) made this the first of five pipeline patterns. A `sql/transform` reads current values and writes fields. A `sql/filter` reads them and writes a pass or a fail. Both run offline at no cost and print their reads and writes in the plan ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
+**SQL steps are where a decision can be read, rerun, and queried, so decisions go there.** The decision record [ADR-069](/decisions#adr-069) made this the first of five pipeline patterns. A `sql/transform` reads current values and writes fields. A `sql/filter` reads them and passes or fails each record. Both run offline at no cost, and the plan prints what each reads and writes ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
 
-A process adapter is still right for a call a binding can't make, such as OAuth or several round trips per record, and it returns what it fetched. The tier test is unchanged: a binding, an adapter written as YAML, becomes a process adapter when the vendor call itself needs logic, such as a signed request. Logic about whether a record passes goes in SQL whichever tier fetched it.
+A process adapter is still right when reaching the vendor takes logic a binding can't express, such as OAuth or several round trips per record. A binding is an adapter written as YAML. It returns what it fetched, and whether a record passes stays in SQL.
 
-**What it gives up.** SQL is a smaller language than Python, and a score with many terms is a long query. A pipeline also grows a step for each decision, so the file gets longer while each step gets plainer. And gtme doesn't enforce the rule. The runner can't read a script for its decisions, so the pattern holds through review and through the skills an agent follows.
+**What it gives up.** SQL is a smaller language than Python, and a score with many terms is a long query. A pipeline also grows a step for each decision. And gtme doesn't enforce the rule: the runner can't read a script for its decisions, so the pattern holds through review and through the skills an agent follows.
 
 ## Where it shows up
 
-- The `email-waterfall` [bundle](/concepts/campaign-is-a-folder) runs two email finders and a verifier, with a `sql/filter` after each fetch that decides who goes on. [Package and share a campaign](/guides/bundles) covers running a bundle.
+- The `email-waterfall` [bundle](/concepts/campaign-is-a-folder) runs two email finders and a verifier, with a `sql/filter` after the finders and another after the verifier. [Package and share a campaign](/guides/bundles) covers running a bundle.
 - [AI answers, SQL decides](/patterns/ai-answers-sql-decides) applies the rule to model steps, and [Judge each record and roll up in SQL](/patterns/roll-up-in-sql) applies it across records.
 - [One endpoint, one binding](/patterns/one-endpoint-one-binding) is where a vendor call goes after the decisions come out of it.
 - [Iterate](/guides/iterate) is the full procedure for changing a pipeline that has run, and [Interrogate](/guides/interrogate) shows why one record has the value it has.
