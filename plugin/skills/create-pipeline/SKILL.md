@@ -64,6 +64,19 @@ gtme plan pipeline.yaml
 
 Rules of thumb the plan will not tell you:
 
+- The logic is YAML and SQL. Adapters fetch and send; every keep rule,
+  score, rollup and pick is a `sql/filter` or `sql/transform` step, so
+  the file alone says why a record passed. A model step writes answers as
+  fields, and SQL decides on them. With `typesafe/ask`, one step asks
+  every question about a record. (gtme.run/docs/patterns)
+- Judge the record the question is about. To qualify a company by its
+  people: traverse to the people, answer on person records, `sql/traverse`
+  back over `works_at`, roll up with `sql/transform`, decide with
+  `sql/filter`. Never keep people as a list on the company.
+- One pipeline is one stage, ending on the type that stage is about:
+  qualify accounts in one, find contacts in the next, through a group.
+- Need a vendor call the registry lacks? A 1:1 endpoint is a binding for
+  the registry (`/gtme:create-adapter`), not code in the campaign folder.
 - Gate paid steps behind a filter: judge on what the source already
   shows, pay to look up only the ones that passed.
 - Deliver last, keyed on email (`idempotency: email`), and `on_missing:
@@ -113,3 +126,4 @@ simulate, dry-run, the arm gate, and the re-run.
 - Ask the human to read or write YAML. Show plans and receipts.
 - Build the whole pipeline before the first `gtme plan`.
 - Pick a shape for them when two would honestly do; recommend, then let them choose.
+- Write a process adapter to filter, score, walk a list, or pick: that is SQL in the pipeline.
