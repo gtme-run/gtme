@@ -14,6 +14,7 @@ budgets: # prose words, code blocks excluded
   start: 600 # raised from 500 on 2026-09-25: See-it-run review asked for the pipeline file on the page
   concepts: 900
   guides: 1200
+  patterns: 900
   reference: 0 # generated; no budget
 
 # Who a page is for. A page lists one or more of these in its frontmatter
@@ -80,6 +81,12 @@ collections:
     - { slug: add-a-binding, name: Add a vendor with a binding, status: reviewed }
     - { slug: process-adapter, name: Write a process adapter, status: reviewed }
     - { slug: publish-to-registry, name: Publish to the registry, status: reviewed }
+  patterns: # ADR-069: how to build so the YAML and SQL say why a record passed
+    - { slug: pipeline-decides, name: "Adapters fetch, the pipeline decides", status: draft }
+    - { slug: ai-answers-sql-decides, name: "AI answers, SQL decides", status: draft }
+    - { slug: roll-up-in-sql, name: Judge each record and roll up in SQL, status: draft }
+    - { slug: one-endpoint-one-binding, name: "One endpoint, one binding", status: draft }
+    - { slug: one-stage-per-pipeline, name: "One pipeline, one stage", status: draft }
   reference:
     - { slug: cli, name: CLI, status: generated, children: [init, secret, plan, run, query, show, answer, runs, freeze, groups, vacuum, adapters, help, version] }
     - { slug: pipeline-yaml, name: pipeline.yaml keys, status: generated }
