@@ -2382,8 +2382,10 @@ errors:
 **Tier 2 — process adapters:** the §5/§6 NDJSON contract, unchanged.
 **Graduation rule (hard):** the moment a binding needs logic —
 conditionals, expressions, multi-call workflows, OAuth dances, request
-signing, computation — it graduates to a process adapter. No expression
-language may ever grow inside binding YAML. Bindings cover anything that
+signing, computation — it graduates to a process adapter. The logic
+meant is what reaching the vendor takes; a decision about records (a
+filter, a score, a pick) is a pipeline step, not adapter logic, in either
+tier (ADR-069). No expression language may ever grow inside binding YAML. Bindings cover anything that
 sells an API; process adapters cover anything that must be fought for
 (a managed provider absorbing the fight — HarvestAPI over scraping — is
 tier 1; only DIY scraping is tier 2). Graduating changes the tier, not
