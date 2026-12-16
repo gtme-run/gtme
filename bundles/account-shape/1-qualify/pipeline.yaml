@@ -13,10 +13,10 @@ steps:
       query: |
         SELECT identity_id FROM current_values WHERE field = 'company_employees' AND CAST(value AS INTEGER) < 200
   - id: judge
-    use: ai/filter
+    use: ai/compose
     with:
       template: |
-        Keep companies likely to have reporting pain: software or manufacturing, small enough that one person owns the stack. Tier a is a clear fit, b is plausible. Say why in one sentence.
+        Tier this company by how likely it is to have reporting pain: software or manufacturing, small enough that one person owns the stack. Tier a is a clear fit, b is plausible, c is not a fit. Say why in one sentence as rationale.
     when: small-enough.passed
     uses:
       - company_name
@@ -28,4 +28,10 @@ steps:
         enum:
           - a
           - b
+          - c
+  - id: tier-a-or-b
+    use: sql/filter
+    with:
+      query: |
+        SELECT identity_id FROM current_values WHERE field = 'accounts-qualify.tier' AND value IN ('a', 'b')
 group: qualified-accounts
