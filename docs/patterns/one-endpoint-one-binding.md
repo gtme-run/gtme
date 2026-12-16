@@ -53,11 +53,11 @@ links:
 
 # One endpoint, one binding
 
-**A vendor call that fits one API endpoint is a [binding](/concepts/adapter-tiers) in the registry, with every parameter as config and every field as output.** The [pipeline](/concepts/pipeline) picks from those fields and decides in SQL.
+**A vendor call that fits one API endpoint belongs in the registry as a [binding](/concepts/adapter-tiers).** It takes every documented parameter as config and returns every field a pipeline could use, and the [pipeline](/concepts/pipeline) decides in SQL.
 
 ## The pipeline
 
-Say a campaign needs its emails verified before delivery. Look in the bindings registry first. Searching reads the public index and spends nothing:
+Say a campaign needs its emails verified before delivery. Look in the registry first, the public index of bindings anyone can install. Searching spends nothing:
 
 ```sh
 gtme adapters search neverbounce
@@ -68,7 +68,7 @@ ID                  ROLE    TIER      INSTALL                               DESC
 neverbounce/verify  enrich  verified  gtme adapters add neverbounce/verify  Verify one email per record with NeverBounce's Single Check…
 ```
 
-It's there, one binding for one endpoint. Installing it fetches the file from GitHub at a pinned commit, runs its recorded responses offline, and spends nothing:
+It's there, one binding for one endpoint. Installing it fetches the file from GitHub at a pinned commit, so it doesn't change until you run `gtme adapters update`. It also runs the binding's recorded responses offline, and spends nothing:
 
 ```sh
 gtme adapters add neverbounce/verify
@@ -102,7 +102,7 @@ provides:
     neverbounce.suggested_correction: { type: string }
 ```
 
-The binding writes NeverBounce's verdict, whatever it is, and keeps nothing out. The pipeline decides what counts as deliverable:
+The binding writes NeverBounce's verdict for every record, whatever it is. The pipeline decides what counts as deliverable:
 
 ```yaml
 steps:
@@ -125,7 +125,7 @@ steps:
     idempotency: email
 ```
 
-Run it with `--simulate`, which answers every call from the binding's recorded responses. It spends nothing, sends nothing, and writes nothing to [the ledger](/concepts/ledger):
+Run it with `--simulate`, which replays the binding's recorded responses instead of calling NeverBounce. It spends nothing, sends nothing, and writes nothing to [the ledger](/concepts/ledger):
 
 ```sh
 gtme run verify.yaml --simulate
@@ -147,29 +147,27 @@ out: resolved variables for 1 record(s) — review, then run again without --dry
 total: $0.0240 (estimated) spent
 ```
 
-The recorded responses return `valid` for Jane and `invalid` for the other two. The `$0.0240` is the binding's estimate of $0.008 per check times three; under simulate, nothing was called. All three records left `verify` with a result, and the [receipt](/concepts/runs-and-receipts) puts the 2 drops on `deliverable`, where the reason is one line of SQL you can read and change. Whether a catch-all address counts is your call, made in your file.
+The `$0.0240` is the binding's estimate, $0.008 per check for three records. Under simulate, nothing was called. The [receipt](/concepts/runs-and-receipts) counts every drop on `deliverable`, the step whose SQL made it. To stop sending to catch-all addresses, take `'catchall'` out of that list.
 
-That's it. The binding fetches, the filter decides, and the next pipeline that needs a verified email installs the same binding and writes its own filter.
+That's it. The next pipeline that needs verified emails installs the same binding and writes its own filter.
 
 ## The shape it replaces
 
-**The usual shortcut is an adapter in the campaign folder that calls one endpoint with a few parameters hard-coded.** It keeps the fields its first pipeline needed, drops the rest, and often filters too: it returns only the valid emails, or only the profiles whose title matches. It works for that campaign. Then three things go wrong:
+**The usual shortcut is an adapter in the campaign folder that calls one endpoint with a few parameters hard-coded.** It keeps the fields its first pipeline needed and drops the rest. Often it filters too, returning only the valid emails or only the profiles whose title matches. It works for that campaign. Then three things go wrong:
 
 1. The next pipeline needs a parameter the first one hard-coded, or a field it dropped, so it writes a second adapter for the same endpoint.
-2. A reader of the pipeline can't see why a record was dropped. The rule lives in code inside the adapter, and the receipt counts the drop on a fetch step.
-3. Nobody else can install it. It isn't in the registry, so it has no pin, no fixtures run by the registry's checks, and no `gtme adapters search` hit.
-
-[Adapters fetch, the pipeline decides](/patterns/pipeline-decides) is the general form of the second problem. This page is about where the fetching code lives.
+2. A reader of the pipeline can't see why a record was dropped. The rule lives in the adapter's code, and the receipt counts the drop on a fetch step. [Adapters fetch, the pipeline decides](/patterns/pipeline-decides) covers this one.
+3. Nobody else can install it. It isn't in the registry, so it has no pin, no fixture check, and no `gtme adapters search` hit.
 
 ## Why
 
-**The decision record, [ADR-069](/decisions#adr-069), makes this the fourth pipeline pattern.** A call that's a one-to-one fit for one endpoint, fully configurable and returning the endpoint's full output, goes in the registry as a binding. The registry's own contributing guide spells out what that means. Every documented endpoint filter is an optional config property, nothing account-specific is hard-coded, and `provides` carries every field useful for joining, filtering, scoring, or composing. Transport noise such as pagination envelopes stays out.
+**The decision record, [ADR-069](/decisions#adr-069), makes this the fourth pipeline pattern.** A call that fits one endpoint goes in the registry as a binding. The registry's contributing guide says what that asks for. Every documented filter the endpoint takes is an optional config property, and nothing specific to one account is hard-coded. `provides` carries every field useful for joining, filtering, scoring, or composing.
 
-**One call per binding keeps the cost where the pipeline can see it.** When `harvest/profile` moved to the registry, its second call for recent posts became its own binding, `harvest/recent-posts`. A pipeline that wants posts asks for them by name, and one that doesn't never pays for them ([ADR-059](/decisions#adr-059)). The same reasoning kept a per-item loop out of `typesafe/ask`: it stays one-to-one with its endpoint, and the walk over a list is a [traverse](/concepts/types-and-traverse). When one endpoint serves both a standalone search and a per-parent fan-out, the registry asks for two bindings, one in each [role](/concepts/steps-and-roles), because a binding declares one role.
+**One call per binding keeps each cost visible in the pipeline.** When `harvest/profile` moved to the registry, its second call, for recent posts, became its own binding, `harvest/recent-posts`. A pipeline pays for posts only when it has a step that asks for them ([ADR-059](/decisions#adr-059)). For the same reason, `typesafe/ask` has no option to loop over a list; walking a list is a [traverse](/concepts/types-and-traverse). An endpoint that works both as a search and once per parent record, such as people at each company, ships as two bindings. A binding declares one [role](/concepts/steps-and-roles).
 
-**A process adapter is for what a binding can't express**: OAuth, request signing, or several round trips per record ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)). Even then it fetches or sends and doesn't decide. It can still be a registry entry: `instantly/add-to-campaign` is a Go program the registry serves prebuilt and pinned by checksum ([ADR-063](/decisions#adr-063)). Process entries are verified-tier only, built by the project's CI, so a community contribution is a binding.
+**A process adapter is for a call a binding can't make**, such as OAuth, request signing, or several round trips per record ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)). It still fetches or sends and leaves the deciding to the pipeline. It can be a registry entry too: `instantly/add-to-campaign` is a Go program the registry serves prebuilt and pinned by checksum ([ADR-063](/decisions#adr-063)). Only the project's CI builds process entries, so a community contribution is a binding.
 
-**What it gives up.** A registry binding takes longer than a script beside the pipeline. You write fixtures, map fields to canonical names, and wait for review. We think the pin, the fixtures, and the next pipeline's reuse are worth that.
+**This costs time up front.** A registry binding takes longer than a script beside the pipeline: you write fixtures, map fields to [canonical names](/reference/fields), and wait for review. We think it's worth it, because the next pipeline installs the binding instead of writing it again.
 
 ## Where it shows up
 

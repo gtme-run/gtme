@@ -85,7 +85,7 @@ collections:
     - { slug: pipeline-decides, name: "Adapters fetch, the pipeline decides", status: reviewed }
     - { slug: ai-answers-sql-decides, name: "AI answers, SQL decides", status: reviewed }
     - { slug: roll-up-in-sql, name: Judge each record and roll up in SQL, status: reviewed }
-    - { slug: one-endpoint-one-binding, name: "One endpoint, one binding", status: draft }
+    - { slug: one-endpoint-one-binding, name: "One endpoint, one binding", status: reviewed }
     - { slug: one-stage-per-pipeline, name: "One pipeline, one stage", status: draft }
   reference:
     - { slug: cli, name: CLI, status: generated, children: [init, secret, plan, run, query, show, answer, runs, freeze, groups, vacuum, adapters, help, version] }
