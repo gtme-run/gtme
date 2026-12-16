@@ -5750,6 +5750,69 @@ pipeline pass unasked; prose that mentions gtme passes; gates off lets
 everything through), and run live in a terminal: held without a dry run,
 dry run allowed, a key held, and armed by a person's Arm it.
 
+### ADR-069: Pipeline patterns — adapters fetch and send, the pipeline decides
+**Status:** Proposed (2026-12-16 — from reviewing an account
+qualifier built on gtme; human-approved by merging this packet)
+**Context:** The qualifier asked TypeSafe's Jev questions about each
+company and each person at it, then dropped and scored companies on the
+answers. It shipped five process adapters next to the pipeline, about
+3,000 lines of Python: one fetched a company's whole LinkedIn staff and
+kept it as a list on the company, one asked Jev once per item of that
+list, with conditional questions and paired evidence questions, one ran
+a per-company people search, and one turned the picked contacts into
+people. The YAML and SQL showed the order of steps but not why a company
+passed. Most of that code exists because the pipeline stayed on company
+records: a list of people on a company needs an adapter to walk it. The
+plugin's `create-adapter` skill pointed the same way, sending
+"conditionals, several calls per record ... computation" to a process
+adapter. The registry already had `typesafe/ask` and the Harvest company
+and lead-search bindings.
+**Decision:** Five patterns for building pipelines, documented in a new
+Patterns collection on the docs site and taught by the plugin's skills.
+(1) **Adapters fetch and send; the pipeline decides.** An adapter gets
+data from a vendor or sends to one. Filters, scores, rollups, picks and
+knock-outs are `sql/filter` and `sql/transform` steps, so a reader can
+follow why a record passed from the YAML and SQL alone. A process adapter
+is for a call a binding can't make (OAuth, several round trips per
+record), never for a decision. (2) **AI steps answer; SQL decides.** A
+model step writes answers as fields, and thresholds and conditions live
+in the SQL that reads them. For an engine that writes every answer to
+one field, as `typesafe/ask` does, one step asks every question about a
+record, an evidence check is another question in the same set, and a
+question is asked even when its answer may go unused. (3) **Judge the
+record the question is about, and roll up in SQL.** Questions about
+people are asked on person records reached by a traverse step, not on a
+list kept on the company. A company qualified by its people goes company
+→ person (traverse) → answers → person → company (`sql/traverse` over
+`works_at`) → `sql/transform` rollup → `sql/filter`, so the stage starts
+and ends on companies. (4) **A vendor call that fits the registry goes
+in the registry.** A call that is a 1:1 fit for one API endpoint, fully
+configurable and returning the endpoint's full output as the registry's
+CONTRIBUTING asks, is a binding in gtme-bindings, not an adapter in a
+campaign folder (ADR-059, ADR-063). (5) **One pipeline is one stage.**
+Qualify accounts in one pipeline, find contacts in the next, handing off
+through a group (the `qualify-group-send` and `account-shape` bundles).
+A pipeline changes entity type as little as it can, and ends on the type
+its stage is about.
+**Consequences:** The docs gain a `patterns` collection, one page per
+pattern with a pipeline that runs on a scratch ledger. `create-adapter`
+drops "computation → process adapter" and its "Do not" line now says a
+decision goes in SQL; `create-pipeline` names the patterns and links the
+pages; the Traverse guide shows the round trip. The account qualifier is
+reviewed against these pages. The round trip was run on a scratch ledger
+before this entry: the traverse back to companies reports its links as
+"already in this run", and both source companies reach the rollup and the
+filter.
+**Rejected:** *A concepts page:* concepts say how gtme works; these say
+how to build with it, and the five shipped bundles are already called
+pattern bundles. *A `for_each` option on `typesafe/ask`:* it would put
+the walk over a list inside a binding, the shape (3) replaces, and
+`typesafe/ask` stays 1:1 with its endpoint. *Enforcing (1) in the
+binary:* a process adapter's code can't be read for decisions; the
+skills and the review are where it's held.
+**Spec impact:** None. The docs and the plugin are outside the binary,
+and the round trip uses `sql/traverse` as ADR-054 defines it.
+
 ### ADR-054: `traverse` — a run is a sequence of typed segments, and a type is a file
 **Status:** Accepted (2026-09-05 — design session; answers ADR-008's parked
 question and ROADMAP.md's "Entity types" (until this packet, "Object
