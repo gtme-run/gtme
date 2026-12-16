@@ -5798,8 +5798,11 @@ its stage is about.
 pattern with a pipeline that runs on a scratch ledger. `create-adapter`
 drops "computation → process adapter" and its "Do not" line now says a
 decision goes in SQL; `create-pipeline` names the patterns and links the
-pages; the Traverse guide shows the round trip. The account qualifier is
-reviewed against these pages. The round trip was run on a scratch ledger
+pages; the Traverse guide shows the round trip. `concepts/adapter-tiers`
+loses "a conditional ... its own computation" from its tier test, and the
+Write a process adapter guide, whose worked example routes contacts to
+reps inside the adapter, gets an example that fetches and leaves the
+routing to SQL. The account qualifier is reviewed against these pages. The round trip was run on a scratch ledger
 before this entry: the traverse back to companies reports its links as
 "already in this run", and both source companies reach the rollup and the
 filter.
@@ -5810,8 +5813,13 @@ the walk over a list inside a binding, the shape (3) replaces, and
 `typesafe/ask` stays 1:1 with its endpoint. *Enforcing (1) in the
 binary:* a process adapter's code can't be read for decisions; the
 skills and the review are where it's held.
-**Spec impact:** None. The docs and the plugin are outside the binary,
-and the round trip uses `sql/traverse` as ADR-054 defines it.
+**Spec impact:** One sentence in §10a, no behavior: the graduation rule
+read "the moment a binding needs logic ... computation — it graduates to
+a process adapter", which can be read as sending decisions about records
+into adapter code. It now says the logic meant is what reaching the
+vendor takes, and a decision about records is a pipeline step in either
+tier. The docs and the plugin are outside the binary, and the round trip
+uses `sql/traverse` as ADR-054 defines it.
 
 ### ADR-054: `traverse` — a run is a sequence of typed segments, and a type is a file
 **Status:** Accepted (2026-09-05 — design session; answers ADR-008's parked
