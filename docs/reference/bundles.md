@@ -85,3 +85,4 @@ From `bundles/email-waterfall/manifest.json`, a pattern bundle frozen from a run
 ## Used in
 
 - [A campaign is a folder](/concepts/campaign-is-a-folder): The bundle layout and every manifest key
+- [One pipeline, one stage](/patterns/one-stage-per-pipeline): The lookup page for the shipped bundles this page runs

@@ -77,3 +77,4 @@ gtme query "SELECT i.identity_key, e.detail ->> 'reason' AS reason
 - [Top up](/guides/top-up): Every flag of the command the proof queries use
 - [Segment](/guides/segment): Every gtme query flag, including --save, --name, --list, and --format
 - [Traverse a relation](/guides/traverse): Read-only SQL against the ledger, used to check the relations
+- [Judge each record and roll up in SQL](/patterns/roll-up-in-sql): Read-only SQL against the ledger, used to check the rolled-up fields
