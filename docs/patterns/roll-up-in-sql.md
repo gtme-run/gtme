@@ -36,7 +36,7 @@ links:
     description: The group the qualified companies land in, typed by the run's last leg
   - to: /concepts/campaign-is-a-folder
     type: relates-to
-    description: The bundles that read relations in SQL the same way
+    description: The account-shape bundle, whose brief step rolls people up to their company over works_at the same way
   - to: /reference/cli/query
     type: relates-to
     description: Read-only SQL against the ledger, used to check the rolled-up fields
@@ -57,7 +57,7 @@ links:
 
 ## The pipeline
 
-Here's a stage that keeps the companies with a data leader. It reads three companies from `companies.csv`: acme.com, globex.com, and initech.com. The [ledger](/concepts/ledger) already holds seven people from an earlier run of a source-only pipeline over `people.csv`, and each row's `company_domain` wrote a `works_at` relation from the person to the company:
+Here's a stage that keeps the companies with a data leader. It reads 3 companies from `companies.csv`: acme.com, globex.com, and initech.com. The people come from `people.csv`:
 
 ```csv
 full_name,email,title,company_domain
@@ -70,6 +70,19 @@ Fay Lin,fay@initech.com,Data Analyst,initech.com
 Gus Hale,gus@initech.com,VP Marketing,initech.com
 ```
 
+Load them into the [ledger](/concepts/ledger) first with a pipeline that only reads the file. Each row's `company_domain` writes a `works_at` relation from the person to their company:
+
+```yaml
+name: seed
+version: 1
+source:
+  use: csv/source
+  with: { path: people.csv }
+steps: []
+```
+
+Then the stage itself:
+
 ```yaml
 name: qualify
 version: 1
@@ -79,7 +92,6 @@ source:
   with:
     path: companies.csv
     entity_type: company
-    columns: { company_name: company_name, company_domain: company_domain }
 
 steps:
   - id: to-people
@@ -132,16 +144,20 @@ steps:
 group: data-led-accounts
 ```
 
-This version spends nothing and sends nothing. Every step is SQL, so it runs without a key. In real use, `to-people` is a vendor traverse, such as a lead search per company, and `answers` is an AI step that reads each person's profile. The shape stays the same.
+Both pipelines spend nothing and send nothing. Every step is SQL, so they run without a key:
+
+```sh
+gtme run seed.yaml
+```
 
 ```sh
 gtme run qualify.yaml
 ```
 
-The [receipt](/concepts/runs-and-receipts) is similar to the following:
+The [receipt](/concepts/runs-and-receipts) for `qualify` is similar to the following:
 
 ```
-run 01MA0685NBCSCWVM61M81X00E2 — done
+run 01MA076S4EZAKK49MDZ2TCWV69 — done
 step             adapter        in  out  empty  cached  filtered  failed  cost  avoided
 source           csv/source     0   3    -      0       -         -       $0    -
 to-people        sql/traverse   3   3    -      0       -         -       $0    -
@@ -155,11 +171,9 @@ to-company: 7 parent(s) in, 7 out, 0 empty — 0 traversed (company), 7 already 
 total: $0 spent
 ```
 
-**The step back to companies finds nothing new, and that's what makes the round trip work.** `to-people` took 3 companies to 7 people. `answers` wrote two fields on each person. `to-company` followed each person's `works_at` link to a company, and every one of those companies was already in the run, because it's a source record. So all 7 links count as `already in this run`, and each coalesces into the company it started as.
+**The step back to companies adds no new records: every company it reaches is one the source read.** A traverse step's `in` and `out` count the records it started from, so `to-people` shows 3 companies, and its line at the bottom shows the 7 people it reached. `answers` wrote two fields on each person. `to-company` followed each person's `works_at` link, and all 7 links led to a company already in the run. That's what `7 already in this run` means: gtme reuses those 3 company records instead of adding new ones.
 
-`rollup` sees 3 records, the same 3 the source read. The stage ends on the companies it started with, which is why its group holds companies.
-
-`rollup` counts data people per company and asks whether any one person is both in data and a leader. `has-data-leader` keeps the companies where that's true. Ask [`gtme query`](/reference/cli/query) what each company carries now:
+So `rollup` sees the same 3 companies the source read, and the group holds companies. `rollup` counts data people per company and asks whether any one person is both in data and a leader. `has-data-leader` keeps the companies where that's true. Ask [`gtme query`](/reference/cli/query) what each company carries now:
 
 ```sh
 gtme query --format table \
@@ -182,26 +196,28 @@ initech.com  1            0
 
 Initech has a data analyst and a VP, but they're two people, so it fails. Because each question was answered on one person, the rollup can require both answers on the same person.
 
+In real use, `answers` is an AI step that reads each person's profile, and `to-people` is a vendor traverse, such as the registry's lead search per company. That binding declares `relation: { name: works_at, from: parent }`, so the people it adds carry `works_at` to their company, and `to-company` follows it back the same way.
+
 ## The shape it replaces
 
-**The other way keeps the people as a list on the company.** A vendor step writes the company's staff into one field, a JSON array of names and titles, and the [pipeline](/concepts/pipeline) never leaves company records. Then something has to walk that array, ask the questions once per item, and reduce the answers to a verdict on the company. No SQL step or AI step walks a list item by item, so that walk becomes a [process adapter](/concepts/adapter-tiers): code beside the pipeline.
+**The other way keeps the people as a list on the company.** A vendor step writes the company's staff into one field, a JSON array of names and titles, and the [pipeline](/concepts/pipeline) never leaves company records. Then something has to walk that array, ask the questions once per item, and reduce the answers to a verdict on the company. No AI step asks its questions once per item of a list, so that walk becomes a [process adapter](/concepts/adapter-tiers): code beside the pipeline.
 
-So what? The decision moved into that code. The YAML says a company passed or didn't, and the reason is in a loop someone has to open and read. The per-person answers never reach the ledger as fields, so you can't query them, cache them, or reuse them in the next stage.
+So what? The decision moved into that code. The YAML says a company passed or didn't, and the reason is in a loop someone has to open and read. The per-person answers never reach the ledger as fields, so the next stage can't query or reuse them.
 
 ## Why
 
-**The decision record, [ADR-069](/decisions#adr-069), makes this the third of five pipeline patterns.** Questions about people are asked on person records reached by a traverse, and the company stage starts and ends on companies. It came from reviewing a qualifier where most of the custom code existed because people were kept as a list on the company. The round trip uses `sql/traverse` as [ADR-054](/decisions#adr-054) defines it, following a relation the ledger holds and minting nothing ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
+**The decision record, [ADR-069](/decisions#adr-069), makes this the third of five pipeline patterns.** Questions about people are asked on person records reached by a traverse, and the company stage starts and ends on companies. It came from reviewing a qualifier where most of the custom code existed because people were kept as a list on the company. The round trip uses `sql/traverse` as [ADR-054](/decisions#adr-054) defines it: it follows a relation the ledger holds and adds no records of its own ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
 
 What it gives up:
 
-- The run carries every person, so an AI step on the person leg runs once per person. In the list shape, it ran once per company.
-- `rollup` is cross-record. Its result applies only to the run's companies, but the join reads every answered person the ledger holds at each one, including people answered in an earlier run.
-- The stage has two more steps than a filter on a list field, and both traverse queries name the relation's direction by hand.
+- The run carries every person, so an AI step on the people runs once per person. In the list shape, it ran once per company.
+- `rollup` reads past the run. It writes only to the run's companies, but its join reads every answered person the ledger holds at each one, including people answered in an earlier run.
+- The stage has two more steps than a filter on a list field, and both traverse queries spell out the relation's direction by hand.
 
 ## Where it shows up
 
-- [Traverse a relation](/guides/traverse) writes the traverse step in each direction and reads its receipt line.
+- [Traverse a relation](/guides/traverse) writes the traverse step in each direction and ends with the same there-and-back round trip in one run.
 - [AI answers, SQL decides](/patterns/ai-answers-sql-decides) covers the `answers` step when a model writes it.
 - [Adapters fetch, the pipeline decides](/patterns/pipeline-decides) is why `rollup` and `has-data-leader` are steps and not adapter code.
 - [One pipeline, one stage](/patterns/one-stage-per-pipeline) hands `data-led-accounts` to the next stage as a [group](/concepts/groups).
-- The `account-shape` [bundle](/concepts/campaign-is-a-folder) reads `works_at` in SQL across four pipelines.
+- The `account-shape` [bundle](/concepts/campaign-is-a-folder) rolls people up to their company over `works_at` in its brief pipeline.
