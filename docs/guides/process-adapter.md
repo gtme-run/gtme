@@ -1,7 +1,7 @@
 ---
 name: Write a process adapter
-description: Write an adapter as a small program that speaks the wire protocol, for a job a YAML binding can't express, and run a pipeline through it
-for: "Your integration needs a conditional, a computation, or several calls per record, so a binding can't express it, and you're ready to write a short script."
+description: Write an adapter as a small program that speaks the wire protocol, for a vendor call a YAML binding can't make, and run a pipeline through it
+for: "Reaching your vendor takes several calls per record, a signed request, or an OAuth exchange, so a binding can't express it, and you're ready to write a short script."
 learn:
   - "write the manifest.json that gtme plan reads"
   - "write a program that reads and writes NDJSON messages, and test it by hand"
@@ -15,7 +15,10 @@ links:
     description: The test for when a job needs a process adapter instead of a binding, and the manifest surface both tiers share
   - to: /concepts/pipeline
     type: relates-to
-    description: The pipeline file whose owner step names the process adapter by its id
+    description: The pipeline file whose enrich step names the process adapter by its id
+  - to: /patterns/pipeline-decides
+    type: relates-to
+    description: Why the adapter only fetches and the routing is a sql/transform step
   - to: /concepts/facts
     type: relates-to
     description: Each field the program returns becomes a fact with the adapter and version as its source
@@ -43,18 +46,21 @@ links:
   - to: /reference/cli/adapters
     type: relates-to
     description: Lists installed adapters with their kind and source
+  - to: /reference/wire-protocol
+    type: relates-to
+    description: Every message the program and the runner exchange, with its fields
   - to: /spec#5-wire-protocol--decided
     type: decided-by
-    description: The message contract, the rule to ignore unknown types, and output validation against provides
+    description: The message contract, the rule to ignore unknown types, empty records, and output validation against provides
   - to: /spec#6-adapter-manifest--decided
     type: decided-by
     description: The manifest keys, the discovery folder holding manifest.json and run, and credential injection
   - to: /spec#10a-the-binding-tier--universal-steps--decided-adr-022027
     type: decided-by
-    description: The graduation rule that sends conditionals and computation to a process adapter
-  - to: /decisions#adr-022
+    description: The graduation rule, where the logic that graduates a binding is what reaching the vendor takes
+  - to: /decisions#adr-069
     type: decided-by
-    description: Why vendors are YAML by default and logic lives in a program
+    description: Adapters fetch and send, and decisions about records are SQL steps in the pipeline
   - to: /decisions#adr-026
     type: decided-by
     description: Whoever defines an adapter's contract names it
@@ -62,24 +68,26 @@ links:
 
 # Write a process adapter
 
-**Goal: an adapter that's a Python script, and a [pipeline](/concepts/pipeline) that runs contacts through it.**
+**Goal: a Python script that fetches company data, and a [pipeline](/concepts/pipeline) that routes contacts on it in SQL.**
 
-The job is routing: give each contact an account owner, and write the result to a CSV. A named account goes to the rep who owns it. Every other company goes to one of your reps, picked from a hash of its domain, so a rerun picks the same one while the rep list stays the same.
+The vendor is a company directory with two endpoints. One looks a domain up and returns the company's id. The other takes that id and returns the company's size and region.
 
-Picking a rep takes a conditional and a hash, which a binding can't express ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)). So this is a *process adapter*: a program in any language that exchanges records with gtme as NDJSON, newline-delimited JSON with one object per line.
+Each record needs both calls, and the second call is built from the first one's response. A binding makes one request per record, so reaching this vendor takes a program ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)). That's a *process adapter*: a program in any language that exchanges records with gtme as NDJSON, newline-delimited JSON with one object per line.
+
+The program fetches and decides nothing. Which rep gets the contact is a `sql/transform` step in the pipeline, where you can read the rule and change it ([Adapters fetch, the pipeline decides](/patterns/pipeline-decides)).
 
 ## Before you start
 
-- **Read [Two adapter tiers](/concepts/adapter-tiers)** for the test between the tiers. If your vendor is a documented HTTP API, [Add a vendor with a binding](/guides/add-a-binding) is the shorter path.
-- **You need** gtme and Python 3 on your `PATH`. On macOS, `python3` comes with the Xcode Command Line Tools. Any language works; this guide uses Python because the script is short.
-- **This guide spends $0 and sends nothing past your own disk.** The adapter calls no vendor, and the pipeline's last step writes a local `routed.csv`.
+- **Read [Two adapter tiers](/concepts/adapter-tiers)** for the test between the tiers. If your vendor is a documented HTTP API with one call per record, [Add a vendor with a binding](/guides/add-a-binding) is the shorter path.
+- **You need** gtme, Python 3, and `curl` on your `PATH`. On macOS, `python3` comes with the Xcode Command Line Tools. Any language works; this guide uses Python because the script is short.
+- **This guide spends $0 and sends nothing past your own machine.** The directory is a local web server you start in step 2, so you need no account, and the pipeline's last step writes a local `routed.csv`.
 
 ## Steps
 
 1. Make a project folder with its own [ledger](/concepts/ledger), put its `adapters` folder on the search path, and fetch a practice CSV:
 
     ```sh
-    mkdir -p routing/adapters/territory-owner && cd routing
+    mkdir -p enrich/adapters/directory-company && cd enrich
     export GTME_LEDGER=$PWD/ledger.db
     export GTME_ADAPTER_PATH=$PWD/adapters
     curl -fsSLO https://raw.githubusercontent.com/gtme-run/gtme/main/examples/contacts.csv
@@ -87,11 +95,41 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
 
     gtme searches `GTME_ADAPTER_PATH` before `~/.gtme/adapters`. Set it in every shell you run gtme from.
 
-1. Write the manifest, `adapters/territory-owner/manifest.json`:
+1. Start a stand-in for the directory. It knows two of the three companies in the CSV, and Python's built-in web server serves its responses on port `8765`:
+
+    ```sh
+    mkdir -p directory/lookup directory/companies
+    echo '{"id": "c_101"}' > directory/lookup/acme.com.json
+    echo '{"id": "c_102"}' > directory/lookup/globex.io.json
+    echo '{"name": "Acme", "employees": 1800, "region": "NA"}' \
+        > directory/companies/c_101.json
+    echo '{"name": "Globex", "employees": 240, "region": "EMEA"}' \
+        > directory/companies/c_102.json
+    python3 -m http.server 8765 --bind 127.0.0.1 \
+        --directory directory 2>/dev/null &
+    ```
+
+    Try both calls for Acme:
+
+    ```sh
+    curl -s http://127.0.0.1:8765/lookup/acme.com.json
+    curl -s http://127.0.0.1:8765/companies/c_101.json
+    ```
+
+    The output is the following:
+
+    ```
+    {"id": "c_101"}
+    {"name": "Acme", "employees": 1800, "region": "NA"}
+    ```
+
+    A domain the directory doesn't know returns a `404`, as initech.dev does.
+
+1. Write the manifest, `adapters/directory-company/manifest.json`:
 
     ```json
     {
-      "id": "territory/owner",
+      "id": "directory/company",
       "version": 1,
       "role": "enrich",
       "entity_type": "person",
@@ -106,39 +144,43 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "territory.owner": {"type": "string"},
-          "territory.rule": {"type": "string", "enum": ["named", "round_robin"]}
+          "directory.company_id": {"type": "string"},
+          "directory.employees": {"type": "integer", "minimum": 0},
+          "directory.region": {"type": "string", "enum": ["NA", "EMEA", "APAC", "LATAM"]}
         }
       },
       "config_schema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["reps"],
+        "required": ["base_url"],
         "properties": {
-          "reps": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-          "named": {"type": "object", "additionalProperties": {"type": "string"}}
+          "base_url": {"type": "string"}
         }
       },
+      "freshness_days": 30,
       "cost_estimate_usd": 0
     }
     ```
 
     The manifest is the whole contract `gtme plan` sees ([SPEC §6](/spec#6-adapter-manifest--decided)). `role: enrich` means records come in and fields go out. `needs` is the one field the program reads, `provides` is what it writes, and `config_schema` is what a step may set under `with:`. All three are JSON Schema: `required` lists fields that must be present, `enum` lists the only allowed values, and `additionalProperties: false` refuses any field not listed.
 
-    Every field name is a [canonical field](/concepts/canonical-fields) or carries a prefix. You own this contract, so the id and the prefix are `territory`, not a vendor's name (the decision record, [ADR-026](/decisions#adr-026)). The folder's name is the id with the slash as a dash. `cost_estimate_usd` is what plan prints per record. A program that calls a paid API also sends a `COST` message per record, and declares its key under `credentials`, which gtme passes in as an environment variable ([SPEC §6](/spec#6-adapter-manifest--decided)).
+    Every field name is a [canonical field](/concepts/canonical-fields) or carries a prefix. Whoever defines the contract names it ([ADR-026](/decisions#adr-026), a decision record), so a real vendor's adapter carries the vendor's name.
 
-1. Write the program, `adapters/territory-owner/run`:
+    The folder's name is the id with the slash as a dash. `freshness_days` lets a rerun within 30 days reuse what was fetched. A real directory takes a key: declare it under `credentials`, and gtme passes it in as an environment variable. A paid one also sends a `COST` message per record.
+
+1. Write the program, `adapters/directory-company/run`:
 
     ```python
     #!/usr/bin/env python3
-    # territory/owner: give each person an account owner.
-    # A named account goes to its owner. Every other company goes to one of
-    # the reps, picked by a hash of its domain, so a rerun picks the same rep.
+    # directory/company: look a company up by domain, then fetch its record.
+    # Two calls per record, the second built from the first's response, which a
+    # binding can't make. It decides nothing about the person.
 
-    import hashlib
     import json
     import os
     import sys
+    import urllib.error
+    import urllib.request
 
     HERE = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(HERE, "manifest.json")) as f:
@@ -149,48 +191,57 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
         print(json.dumps(msg), flush=True)
 
 
-    def route(domain, reps, named):
-        if domain in named:
-            return named[domain], "named"
-        n = int(hashlib.sha256(domain.encode()).hexdigest(), 16)
-        return reps[n % len(reps)], "round_robin"
+    def get(url):
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            return json.load(resp)
 
 
-    config = {}
-    routed = 0
+    def fetch(base, domain):
+        try:
+            company_id = get(f"{base}/lookup/{domain}.json")["id"]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {}  # not in the directory
+            raise
+        company = get(f"{base}/companies/{company_id}.json")
+        return {"directory.company_id": company_id,
+                "directory.employees": company["employees"],
+                "directory.region": company["region"]}
+
+
+    base = ""
+    fetched = 0
     for line in sys.stdin:
         msg = json.loads(line)
         if msg["type"] == "OPEN":
-            config = msg["config"]
+            base = msg["config"]["base_url"].rstrip("/")
             send({"type": "SCHEMA", "provides": PROVIDES})
         elif msg["type"] == "RECORD":
-            domain = msg["fields"]["company_domain"]
-            owner, rule = route(domain, config["reps"], config.get("named", {}))
-            send({"type": "RECORD", "key": msg["key"],
-                  "fields": {"territory.owner": owner, "territory.rule": rule}})
-            routed += 1
+            fields = fetch(base, msg["fields"]["company_domain"])
+            send({"type": "RECORD", "key": msg["key"], "fields": fields})
+            fetched += 1 if fields else 0
         elif msg["type"] == "END":
             break
         # Ignore any other message type, as the protocol requires.
 
-    send({"type": "LOG", "level": "info", "msg": f"routed {routed} record(s)"})
+    send({"type": "LOG", "level": "info", "msg": f"found {fetched} company(ies)"})
     send({"type": "END"})
     ```
 
     Make it executable:
 
     ```sh
-    chmod +x adapters/territory-owner/run
+    chmod +x adapters/directory-company/run
     ```
 
-    That's the wire protocol for an enrich step ([SPEC §5](/spec#5-wire-protocol--decided)). gtme sends `OPEN` with the step's `with:` values, one `RECORD` per person, and `END`. The program replies with `SCHEMA` first, then a `RECORD` per person echoing the `key` it was handed, and `END`.
+    That's the [wire protocol](/reference/wire-protocol) for an enrich step ([SPEC §5](/spec#5-wire-protocol--decided)). gtme sends `OPEN` with the step's `with:` values, one `RECORD` per person, and `END`. The program replies with `SCHEMA` first, then a `RECORD` per person echoing the `key` it was handed, and `END`. A `RECORD` with empty `fields` means the program found nothing for that person, and the receipt counts it `empty`.
 
-    Standard output carries messages only. Write debugging text to standard error, `print(..., file=sys.stderr)` in Python, which gtme prints prefixed with the folder name. A program that exits non-zero fails the records it was handed, and the run reports the exit status.
+    Standard output carries messages only. Write debugging text to standard error, `print(..., file=sys.stderr)` in Python, which gtme prints prefixed with the folder name. A program that exits non-zero fails the records it hadn't replied to, and the run reports the exit status. That's what happens here if the directory is down.
 
 1. Test the program by hand before gtme runs it. Save these three lines as `jane.ndjson`. They're what gtme sent for Jane, copied from a real run:
 
     ```json
-    {"type":"OPEN","step_id":"owner","run_id":"01M3MKAZP42VHWDJMEVR1ND9NM","config":{"named":{"acme.com":"Dana"},"reps":["Dana","Luis","Priya"]}}
+    {"type":"OPEN","step_id":"company","run_id":"01MA077Z6XM6KAHDJY8PE11VKT","config":{"base_url":"http://127.0.0.1:8765"},"accepts":["ERROR"]}
     {"type":"RECORD","key":{"entity_type":"person","identity_key":"jane.doe@acme.com"},"fields":{"company_domain":"acme.com"}}
     {"type":"END"}
     ```
@@ -198,15 +249,15 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
     The `RECORD` carries only `company_domain`, the one field `needs` declares, although gtme knows Jane's name, email, and title too. The `key` is Jane's [identity key](/concepts/identity-keys), and the program echoes it back unchanged. For your own adapter, write these lines by hand from your manifest's `needs`. Pipe the file in:
 
     ```sh
-    adapters/territory-owner/run < jane.ndjson
+    adapters/directory-company/run < jane.ndjson
     ```
 
     The output is the following:
 
     ```
-    {"type": "SCHEMA", "provides": {"type": "object", "additionalProperties": false, "properties": {"territory.owner": {"type": "string"}, "territory.rule": {"type": "string", "enum": ["named", "round_robin"]}}}}
-    {"type": "RECORD", "key": {"entity_type": "person", "identity_key": "jane.doe@acme.com"}, "fields": {"territory.owner": "Dana", "territory.rule": "named"}}
-    {"type": "LOG", "level": "info", "msg": "routed 1 record(s)"}
+    {"type": "SCHEMA", "provides": {"type": "object", "additionalProperties": false, "properties": {"directory.company_id": {"type": "string"}, "directory.employees": {"type": "integer", "minimum": 0}, "directory.region": {"type": "string", "enum": ["NA", "EMEA", "APAC", "LATAM"]}}}}
+    {"type": "RECORD", "key": {"entity_type": "person", "identity_key": "jane.doe@acme.com"}, "fields": {"directory.company_id": "c_101", "directory.employees": 1800, "directory.region": "NA"}}
+    {"type": "LOG", "level": "info", "msg": "found 1 company(ies)"}
     {"type": "END"}
     ```
 
@@ -216,11 +267,11 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
     gtme adapters
     ```
 
-    The output is the following:
+    The output is similar to the following:
 
     ```
-    ID               VERSION  ROLE    KIND     SOURCE
-    territory/owner  1        enrich  process  installed by hand
+    ID                 VERSION  ROLE    KIND     SOURCE
+    directory/company  1        enrich  process  installed by hand
     ```
 
     `gtme adapters verify` runs a binding's recorded responses, so it doesn't apply here. For a process adapter, the hand test and simulate are the checks.
@@ -238,12 +289,25 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
         columns: { full_name: Full Name, email: Email, title: Title, company_domain: Company Website }
 
     steps:
-      - id: owner
-        use: territory/owner
+      - id: company
+        use: directory/company
         with:
-          reps: [Dana, Luis, Priya]
-          named:
-            acme.com: Dana
+          base_url: http://127.0.0.1:8765
+
+      - id: owner
+        use: sql/transform
+        with:
+          uses: [directory.employees, directory.region]
+          provides: [territory.owner]
+          query: >
+            SELECT p.id AS identity_id,
+                   CASE WHEN CAST(e.value AS INTEGER) >= 1000 THEN 'Dana'
+                        WHEN r.value = 'EMEA' THEN 'Luis'
+                        ELSE 'Priya' END AS "territory.owner"
+            FROM identities p
+            LEFT JOIN current_values e ON e.identity_id = p.id AND e.field = 'directory.employees'
+            LEFT JOIN current_values r ON r.identity_id = p.id AND r.field = 'directory.region'
+            WHERE p.entity_type = 'person'
 
       - id: out
         use: csv/deliver
@@ -251,11 +315,10 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
           path: routed.csv
         variables:
           owner: territory.owner
-          rule: territory.rule
         idempotency: email
     ```
 
-    `owner` routes each person, and `out` writes a row per person with the fields named under `variables:`. `idempotency: email` writes each person to this file once, however many times the pipeline runs.
+    `company` fetches, `owner` decides, and `out` writes a row per person. The rule sits in the query. A company with 1,000 or more employees goes to Dana, and an EMEA company goes to Luis. Everyone else goes to Priya, including a company the directory doesn't know. `idempotency: email` writes each person to this file once, however many times the pipeline runs.
 
 1. Plan it:
 
@@ -268,18 +331,18 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
     ```
     pipeline route (version 1)
     ...
-    2. owner [enrich] — territory/owner@1 (external: /tmp/gtme-demo/routing/adapters/territory-owner)
+    2. company [enrich] — directory/company@1 (external: /tmp/you/enrich/adapters/directory-company)
          entity:    person
          reads:     company_domain
          requires:  company_domain
-         provides:  territory.owner, territory.rule
-         cache:     off (no freshness_days, no cache:)
+         provides:  directory.company_id, directory.employees, directory.region
+         cache:     30d
          est/record: $0.0000
     ...
     plan ok — nothing has been spent
     ```
 
-    Plan read the manifest without starting the program. It checked the `with:` block against `config_schema`, and that `company_domain` exists by this step. `cache: off` means every run routes everyone again, which is what you want after the rep list changes. Add `"freshness_days": 30` to the manifest when a result stays good for 30 days.
+    Plan read the manifest without starting the program. It checked the `with:` block against `config_schema`, and that `company_domain` exists by this step.
 
 1. Run it under simulate:
 
@@ -291,41 +354,41 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
 
     ```
     simulate: recorded responses only — no network, no spend, nothing sends, nothing persists
-    run 01M3MKJZ4GZPZ8H3D9AVV9NKEM (route)
+    run 01MA077TKB7NK76X3715RK2YHV (route)
     source [info]: read 3 rows from contacts.csv
     source: sourced 3 records
-    owner [info]: routed 1 record(s)
-    owner [info]: routed 1 record(s)
-    owner [info]: routed 1 record(s)
+    company [info]: found 0 company(ies)
+    company [info]: found 1 company(ies)
+    company [info]: found 1 company(ies)
+    company: 3 in, 2 out, 1 empty, 0 cached, 0 filtered, 0 failed
     owner: 3 in, 3 out, 0 cached, 0 filtered, 0 failed
     out: 3 in, 0 out, 0 cached, 0 filtered, 0 failed, 3 held (dry run)
 
-    run 01M3MKJZ4GZPZ8H3D9AVV9NKEM — done (SIMULATED — recorded responses only; nothing sent, nothing persisted)
-    step    adapter          in  out  empty  cached  filtered  failed  cost  avoided
-    source  csv/source       0   3    -      0       -         -       $0    -
-    owner   territory/owner  3   3    -      0       -         -       $0    -
-    out     csv/deliver      3   0    -      0       -         -       $0    -
+    run 01MA077TKB7NK76X3715RK2YHV — done (SIMULATED — recorded responses only; nothing sent, nothing persisted)
+    step     adapter            in  out  empty  cached  filtered  failed  cost  avoided
+    source   csv/source         0   3    -      0       -         -       $0    -
+    company  directory/company  3   2    1      0       -         -       $0    -
+    owner    sql/transform      3   3    -      0       -         -       $0    -
+    out      csv/deliver        3   0    -      0       -         -       $0    -
     out: resolved variables for 3 record(s) — review, then run again without --dry-run to arm:
       jane.doe@acme.com
         owner: "Dana"
-        rule: "named"
       bob@globex.io
-        owner: "Priya"
-        rule: "round_robin"
-      carol@initech.dev
         owner: "Luis"
-        rule: "round_robin"
+      carol@initech.dev
+        owner: "Priya"
     total: $0 spent
     ```
 
-    The three `routed 1 record(s)` lines are three copies of your program. The runner splits a step's records across parallel sessions, so a program can't count or rank across the whole run. That's why this one hashes the domain instead of taking the next rep in line.
+    The three `found` lines are three copies of your program: the runner splits a step's records across parallel sessions. Carol's company isn't in the directory, so `company` counted her `empty`, and the SQL still gave her an owner.
 
-    Simulate holds every deliver step the way a dry run does, which is why the receipt says `3 held (dry run)` and mentions `--dry-run`: `out` wrote no rows. This guide skips the dry-run rung of the [gate ladder](/concepts/gate-ladder) because nothing here spends. Simulate ran your program for real, because it declares no credential, so anything it fetched would be fetched. A program that declares `credentials` doesn't run under simulate; the [receipt](/concepts/runs-and-receipts) reports it as a simulation gap, a step simulate couldn't exercise.
+    Simulate held every deliver step the way a dry run does, so `out` wrote no rows. This guide skips the dry-run rung of the [gate ladder](/concepts/gate-ladder) because nothing here spends. Simulate ran your program for real because it declares no credential, so it called the local directory despite the `no network` line. A program that declares `credentials` doesn't run under simulate; the [receipt](/concepts/runs-and-receipts) reports it as a simulation gap.
 
-1. Optional: break it on purpose. Change the round-robin label to a value `provides` doesn't allow, and simulate again:
+1. Optional: see what happens when the vendor changes a response. Make the directory return a region `provides` doesn't allow, and simulate again:
 
     ```sh
-    perl -pi -e 's/"round_robin"$/"roundrobin"/' adapters/territory-owner/run
+    echo '{"name": "Globex", "employees": 240, "region": "Europe"}' \
+        > directory/companies/c_102.json
     gtme run route.yaml --simulate
     ```
 
@@ -333,18 +396,20 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
 
     ```
     ...
-    step    adapter          in  out  empty  cached  filtered  failed  cost  avoided
-    source  csv/source       0   3    -      0       -         -       $0    -
-    owner   territory/owner  3   1    -      0       -         2       $0    -
-    out     csv/deliver      1   0    -      0       -         -       $0    -
-    owner: 2 failed — output does not match provides: jsonschema: '/territory.rule' does not validate with file:///tmp/gtme-demo/routing/territory/owner/provides#/properties/territory.rule/enum: value must be one of "named", "round_robin"
+    step     adapter            in  out  empty  cached  filtered  failed  cost  avoided
+    source   csv/source         0   3    -      0       -         -       $0    -
+    company  directory/company  3   1    1      0       -         1       $0    -
+    owner    sql/transform      2   2    -      0       -         -       $0    -
+    out      csv/deliver        2   0    -      0       -         -       $0    -
+    company: 1 failed — output does not match provides: jsonschema: '/directory.region' does not validate with file:///tmp/you/enrich/directory/company/provides#/properties/directory.region/enum: value must be one of "NA", "EMEA", "APAC", "LATAM"
     ...
     ```
 
-    The runner checks every `RECORD` against `provides` before it writes anything, fails the records that don't match, and carries on with the rest. Put the label back:
+    The runner checks every `RECORD` against `provides` before it writes anything, fails the records that don't match, and carries on with the rest. Put the region back:
 
     ```sh
-    perl -pi -e 's/"roundrobin"$/"round_robin"/' adapters/territory-owner/run
+    echo '{"name": "Globex", "employees": 240, "region": "EMEA"}' \
+        > directory/companies/c_102.json
     ```
 
 1. Run it armed, with no flag. This writes to the ledger and to `routed.csv`, and spends nothing:
@@ -356,18 +421,14 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
     The output is similar to the following:
 
     ```
-    run 01M3MKJZBVMPHGFWCGS1ABYKDD (route)
+    run 01MA0787QJG5SRHE30TS6TB0GM (route)
     ...
-    out [info]: csv/deliver: wrote 1 row(s) to routed.csv
-    out [info]: csv/deliver: wrote 1 row(s) to routed.csv
-    out [info]: csv/deliver: wrote 1 row(s) to routed.csv
-    out: 3 in, 3 out, 0 cached, 0 filtered, 0 failed
-
-    run 01M3MKJZBVMPHGFWCGS1ABYKDD — done
-    step    adapter          in  out  empty  cached  filtered  failed  cost  avoided
-    source  csv/source       0   3    -      0       -         -       $0    -
-    owner   territory/owner  3   3    -      0       -         -       $0    -
-    out     csv/deliver      3   3    -      0       -         -       $0    -
+    run 01MA0787QJG5SRHE30TS6TB0GM — done
+    step     adapter            in  out  empty  cached  filtered  failed  cost  avoided
+    source   csv/source         0   3    -      0       -         -       $0    -
+    company  directory/company  3   2    1      0       -         -       $0    -
+    owner    sql/transform      3   3    -      0       -         -       $0    -
+    out      csv/deliver        3   3    -      0       -         -       $0    -
     total: $0 spent
     ```
 
@@ -380,70 +441,53 @@ Picking a rep takes a conditional and a hash, which a binding can't express ([SP
     The output is the following:
 
     ```
-    identity_key,owner,rule
-    jane.doe@acme.com,Dana,named
-    carol@initech.dev,Luis,round_robin
-    bob@globex.io,Priya,round_robin
+    identity_key,owner
+    jane.doe@acme.com,Dana
+    bob@globex.io,Luis
+    carol@initech.dev,Priya
     ```
-
-    A rerun after you change the rep list updates each owner in the ledger, but `idempotency: email` keeps `routed.csv` as it is. Point `path:` at a new file for a fresh list. Adding a rep also moves some accounts already assigned, because the hash picks from a longer list.
 
 ## What you have now
 
-**An adapter that runs as its own program, and its results in the ledger as facts with its name on them.** Check one of the round-robin people:
-
-```sh
-gtme show bob@globex.io
-```
-
-The output is similar to the following:
-
-```json
-{
-...
-  "entity_type": "person",
-  "fields": {
-    "company_domain": "globex.io",
-    "email": "bob@globex.io",
-    "full_name": "Bob Stone",
-    "territory.owner": "Priya",
-    "territory.rule": "round_robin",
-    "title": "Head of Growth"
-  },
-  "identity_key": "bob@globex.io",
-  "identity_key_tier": "email"
-}
-```
-
-Your program never opened the ledger. The runner wrote what it returned, and each [fact](/concepts/facts) names the adapter and version that produced it:
+**A program that fetches, a rule you can read in the pipeline, and facts from both in the ledger.** Each [fact](/concepts/facts) names what produced it:
 
 ```sh
 gtme query "SELECT DISTINCT field, source FROM current_values \
-    WHERE field LIKE 'territory.%'"
+    WHERE field LIKE 'directory.%' OR field LIKE 'territory.%'"
 ```
 
 The output is the following:
 
 ```
-{"field":"territory.owner","source":"territory/owner@1"}
-{"field":"territory.rule","source":"territory/owner@1"}
-2 rows
+{"field":"directory.company_id","source":"directory/company@1"}
+{"field":"directory.employees","source":"directory/company@1"}
+{"field":"directory.region","source":"directory/company@1"}
+{"field":"territory.owner","source":"sql/transform @ aea5d67c626e"}
+4 rows
 ```
 
-Bump `version` in the manifest when you change what the program returns, so old and new facts stay distinguishable.
+Your program never opened the ledger; the runner wrote what it returned. Bump `version` in the manifest when you change what the program returns, so old and new facts stay distinguishable. The owner's source is the hash of the query that computed it.
 
-The folder `adapters/territory-owner` is the whole adapter. Commit it with the pipeline. It doesn't travel inside a [bundle](/concepts/campaign-is-a-folder), so whoever runs your campaign installs it from there by hand. To use it from every folder on this machine, copy it to `~/.gtme/adapters/territory-owner`.
+To change the rule, edit the query, not the program. Change `1000` to `200` and run again, and Bob moves to Dana while `company` reads both companies from the cache and calls the directory only for Carol:
 
-To have Claude Code write one for your own job, paste this line from the `routing` folder:
+```
+company  directory/company  3   0    1      2       -         -       $0    $0.0000
+```
+
+`idempotency: email` keeps `routed.csv` as it is; point `path:` at a new file for a fresh list.
+
+The folder `adapters/directory-company` is the whole adapter. Commit it with the pipeline. It doesn't travel inside a [bundle](/concepts/campaign-is-a-folder), so whoever runs your campaign installs it from there by hand. To use it from every folder on this machine, copy it to `~/.gtme/adapters/directory-company`. Stop the stand-in directory with `kill %1`.
+
+To have Claude Code write one for your own vendor, paste this line from the `enrich` folder:
 
 ```text
-Using adapters/territory-owner as the model, write a gtme process adapter with id ID that JOB. Test its run file by piping OPEN, RECORD, and END lines into it, then plan and simulate a pipeline through it with GTME_ADAPTER_PATH set to the adapters folder. If it needs an API key, declare it under credentials and tell me the variable name. Don't arm anything.
+Using adapters/directory-company as the model, write a gtme process adapter with id ID that JOB. It only fetches: put any filter, score, or pick in a sql/transform or sql/filter step instead. Test its run file by piping OPEN, RECORD, and END lines into it, then plan and simulate a pipeline through it with GTME_ADAPTER_PATH set to the adapters folder. If it needs an API key, declare it under credentials and tell me the variable name. Don't arm anything.
 ```
 
 Replace the following:
 
-- `ID`: the adapter's id, such as `territory/owner`
-- `JOB`: what the adapter does, starting with a verb
+- `ID`: the adapter's id, such as `directory/company`
+- `JOB`: what the adapter fetches and from where, starting with a verb
 
 ## Next
 
