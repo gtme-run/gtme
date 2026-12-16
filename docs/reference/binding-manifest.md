@@ -341,3 +341,4 @@ cost:
 
 - [Add a vendor](/start/add-a-vendor): Every key a binding.yaml can declare, including the transform rules
 - [Two adapter tiers](/concepts/adapter-tiers): Every key a binding.yaml can declare
+- [One endpoint, one binding](/patterns/one-endpoint-one-binding): Every key of a binding.yaml, including config_schema and provides

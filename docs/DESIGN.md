@@ -208,8 +208,9 @@ above," no "in the next section." Link to the page instead.
 
 ## Collections and page shapes
 
-The four collections are Diátaxis quadrants. Each has one job and one
-shape; a page that does two jobs is two pages.
+The first four collections are Diátaxis quadrants, and Patterns sits
+beside them (ADR-069). Each has one job and one shape; a page that does
+two jobs is two pages.
 
 ### Start
 
@@ -252,6 +253,21 @@ Job: accomplish one task. Shape:
 The eight operator stories (launch, guard, report, interrogate, top up,
 iterate, recover, segment) are guides. Each quotes its SPEC invariant
 under the goal, because the guide is the non-normative enactment of it.
+
+### Patterns
+
+Job: show one way to build that keeps a pipeline readable, so the YAML
+and SQL alone say why a record passed. A pattern is a recommendation, not
+a mechanism: the mechanism is a Concepts page, and the page links to it.
+Shape:
+
+1. **The rule.** One bold sentence, first thing on the page.
+2. **The pipeline.** A YAML fragment that follows the rule, run on a
+   scratch ledger, with the receipt it printed.
+3. **The shape it replaces.** What the same job looks like when the rule
+   is broken, and what that costs the next reader.
+4. **Why.** ADR-069, and what the rule gives up.
+5. **Where it shows up.** The bundles, guides, and concepts that use it.
 
 ### Reference
 
@@ -416,7 +432,7 @@ first composition lands.
 ## References
 
 - **Google developer documentation style guide** for mechanics.
-- **Diátaxis** for the four collections and one job per page.
+- **Diátaxis** for the first four collections and one job per page.
 - **Terraform docs** for reference-page shape and the product shape
   (declarative file, CLI verbs, provider catalog, plan then apply).
 - **Spandrel's patterns collection** for linking discipline and

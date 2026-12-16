@@ -13,17 +13,28 @@ recall it.
 
 ## Steps
 
-1. **Binding or process?** One request per record (or per page) with a
-   fixed response shape → **binding** (YAML). Conditionals, several calls
-   per record, OAuth, computation → **process adapter** (an executable,
-   NDJSON in and out); the wire protocol reference documents that
-   protocol (gtme.run/docs/reference/wire-protocol, generated from
+1. **Registry first.** `gtme adapters search <vendor>`. An adapter fetches
+   from a vendor or sends to one; it never decides. Filters, scores,
+   rollups and picks are `sql/filter` and `sql/transform` steps in the
+   pipeline (gtme.run/docs/patterns/pipeline-decides).
+
+2. **Binding or process?** One API endpoint, 1:1 → **binding** (YAML):
+   every documented parameter is config, and `provides` is every field a
+   pipeline could use (not transport noise), so the next pipeline can
+   reuse it
+   (gtme.run/docs/patterns/one-endpoint-one-binding). One endpoint that
+   serves a plain search and a per-parent search is two bindings, `role:
+   source` and `role: traverse`. Request-building a binding can't
+   express (OAuth, several round trips per record) → **process adapter**
+   (an executable, NDJSON in and out); it still only fetches or sends.
+   The wire protocol reference documents that protocol
+   (gtme.run/docs/reference/wire-protocol, generated from
    `spec/schemas/msg-*.schema.json`).
    `http/enrich` covers a one-off GET into one field with no
    credential declaration; a binding is for anything reused, priced, or
    keyed.
 
-2. **Read the contract.**
+3. **Read the contract.**
    ```sh
    gtme help --bindings          # schema, discovery path, a reference binding, the fixtures rule
    gtme adapters                 # what is installed, and where
@@ -32,7 +43,7 @@ recall it.
    the reference printed above) and edit. Id is `<vendor>/<operation>`;
    directory is `~/.gtme/adapters/<vendor>-<operation>/`.
 
-3. **Write `binding.yaml`.** `needs` = the `{{record.*}}` placeholders
+4. **Write `binding.yaml`.** `needs` = the `{{record.*}}` placeholders
    in the request. `provides` = canonical field names where they exist
    (`email`, `email_status`, `headline`), `<vendor>.<name>` where they do
    not. Declare `credentials`, `auth`, `errors` (404 → `skip` for "not
@@ -41,7 +52,7 @@ recall it.
    gtme's one dialect: `{{ record.a | default: record.b }}` is the
    fallback (never `{{a|b}}`, which verify refuses), and no block tags.
 
-4. **Fixtures: `fixtures/conformance.json`.** Preferred: one real,
+5. **Fixtures: `fixtures/conformance.json`.** Preferred: one real,
    sanitized response per request, recorded live. Otherwise write it to
    the documented shape and say so in a `"note"` field; record a real one
    before any armed run. `match` is a substring of `"METHOD path"` **or
@@ -50,25 +61,26 @@ recall it.
    parameter exactly (key and full value), so `page=2&` never answers
    `per_page=2`. First match wins; put the catch-all last.
 
-5. **Verify, then simulate.**
+6. **Verify, then simulate.**
    ```sh
    gtme adapters verify <vendor>/<operation>     # schema + fixtures, offline; prints hosts and credentials
    gtme run one-step.yaml --simulate             # a pipeline that says use: <vendor>/<operation>
    ```
    Then hand to `/gtme:run-pipeline`.
 
-6. **A new entity type** (records that are not person or company):
+7. **A new entity type** (records that are not person or company):
    `types/<name>.json` beside the binding, keyed on a URL (`"identity":
    [{"field": "url"}]`), fields with tier and normalization. The
    shipped `post.json` (`gtme help --agent`, registry) is the model. A
    traverse binding (`role: traverse`, `from`, `relation`) is how such
    records enter a run from people or companies.
 
-7. **Share.** `CONTRIBUTING.md` in the repo. Install someone else's with
+8. **Share.** A binding that fits step 2 goes to the registry, gtme-bindings, not into a campaign folder; its `CONTRIBUTING.md` has the rules. Install someone else's with
    `gtme adapters add github.com/<owner>/<repo>/<dir>@main`.
 
 ## Do not
 
 - Present a hand-written fixture as a recording.
 - Put a key anywhere but `gtme secret set`.
-- Write logic into a binding; that is the graduation rule, and the answer is a process adapter.
+- Write request logic into a binding; that is the graduation rule, and the answer is a process adapter.
+- Put a decision in any adapter: no filtering, scoring, or picking in its code, and no list of records kept on one record for an adapter to walk. Return the data; the pipeline decides in SQL.

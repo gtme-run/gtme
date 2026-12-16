@@ -215,7 +215,7 @@ For a vendor API over plain HTTP, an [adapter](/concepts/adapter-tiers) is a *bi
 
 **That's a new vendor in gtme.** The `source` row shows 3 records from `jsonplaceholder/users`, served from your fixture, and `company` came through your `extract` mapping. `held (dry run)` and "run again without --dry-run to arm" are the CLI's words under simulate too. Arming means running with no flag at all.
 
-A real vendor adds auth, pagination, and cost to the same file, and [Add a vendor with a binding](/guides/add-a-binding) walks through one. An integration that needs conditionals, several calls per record, or an OAuth flow becomes a process adapter, a small program in any language ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
+A real vendor adds auth, pagination, and cost to the same file, and [Add a vendor with a binding](/guides/add-a-binding) walks through one. An integration that needs several calls per record or an OAuth flow becomes a process adapter, a small program in any language ([SPEC §10a](/spec#10a-the-binding-tier--universal-steps--decided-adr-022027)).
 
 ## Hand it to Claude Code
 

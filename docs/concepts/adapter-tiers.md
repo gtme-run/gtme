@@ -192,7 +192,7 @@ extract:
 
 `run` is an executable in any language that reads and writes records as NDJSON, newline-delimited JSON with one object per line.
 
-Here's the test for your vendor. A documented HTTP API you call with a key is a binding. Anything needing a conditional, several calls per record, OAuth or request signing (login schemes a fixed template can't perform), or its own computation is a process adapter.
+Here's the test for your vendor. A documented HTTP API you call with a key is a binding. A call that needs several requests per record, OAuth, or request signing (login schemes a fixed template can't perform) is a process adapter. Either tier fetches or sends and leaves the decisions to the pipeline's SQL, as [Adapters fetch, the pipeline decides](/patterns/pipeline-decides) shows.
 
 **Both tiers present the same manifest surface**: id, version, [role](/concepts/steps-and-roles), entity type, needs, provides, the `with:` keys a step may set, and credentials. `gtme plan` reads only that surface. Neither tier touches [the ledger](/concepts/ledger); the runner writes what they return.
 

@@ -340,9 +340,95 @@ Build the pipeline, then check what it left behind:
 
     The query read every `works_at` row in the ledger, and gtme kept the ones whose parent is in this run. Bob's row points at Globex, which isn't, so it's ignored.
 
+1. Go there and back in one run, to keep the companies that have two leaders. Save `both.csv` and `there-and-back.yaml`:
+
+    ```sh
+    cat > both.csv <<'EOF'
+    Company,Company Website
+    Acme Inc,acme.com
+    Globex,globex.io
+    EOF
+    ```
+
+    ```yaml
+    name: there-and-back
+    version: 1
+
+    source:
+      use: csv/source
+      with:
+        path: both.csv
+        entity_type: company
+        columns: { company_name: Company, company_domain: Company Website }
+
+    steps:
+      - id: to-people
+        use: sql/traverse
+        with:
+          entity_type: person
+          query: >
+            SELECT r.from_id AS identity_id, r.to_id AS parent_id
+            FROM relations r WHERE r.relation = 'works_at'
+
+      - id: is-leader
+        use: sql/transform
+        with:
+          provides: [people.leader]
+          query: >
+            SELECT identity_id,
+                   CASE WHEN value LIKE 'VP%' OR value LIKE 'Head of%' THEN 1 ELSE 0 END AS "people.leader"
+            FROM current_values WHERE field = 'title'
+
+      - id: back-to-company
+        use: sql/traverse
+        with:
+          entity_type: company
+          query: >
+            SELECT r.to_id AS identity_id, r.from_id AS parent_id
+            FROM relations r WHERE r.relation = 'works_at'
+
+      - id: count-leaders
+        use: sql/transform
+        with:
+          provides: [accounts.leaders]
+          query: >
+            SELECT r.to_id AS identity_id, SUM(v.value) AS "accounts.leaders"
+            FROM relations r
+            JOIN current_values v ON v.identity_id = r.from_id AND v.field = 'people.leader'
+            WHERE r.relation = 'works_at' GROUP BY r.to_id
+
+      - id: two-leaders
+        use: sql/filter
+        with:
+          query: >
+            SELECT identity_id FROM current_values
+            WHERE field = 'accounts.leaders' AND value >= 2
+
+    group: led-accounts
+    ```
+
+    `is-leader` flags each person who leads a team, `back-to-company` crosses `works_at` back the other way, and `count-leaders` sums the answers per company. The run starts and ends on companies, and the decision is the SQL in `two-leaders` ([Judge each record and roll up in SQL](/patterns/roll-up-in-sql)).
+
+1. Run it:
+
+    ```sh
+    gtme run there-and-back.yaml
+    ```
+
+    The output includes:
+
+    ```
+    two-leaders      sql/filter     2   1    -      0       1         -       $0    -
+    group "led-accounts": 1 record(s) added
+    to-people: 2 parent(s) in, 2 out, 0 empty — 3 traversed (person), 0 already in this run
+    back-to-company: 3 parent(s) in, 3 out, 0 empty — 0 traversed (company), 3 already in this run
+    ```
+
+    `back-to-company` mints no company: its 3 links lead to the 2 companies the source read, so they're `already in this run` and continue to the rollup. Acme has Jane and Sam and is kept. Globex has Bob, a RevOps Lead, and is filtered.
+
 ## What you have now
 
-**You have two pipelines that cross the same relation in opposite directions, and a typed group from each.**
+**You have three pipelines that cross the same relation, and a typed group from each.**
 
 ```sh
 gtme groups
@@ -350,11 +436,12 @@ gtme groups
 
 ```
 group            type     members  added  removed  touched  created
-acme-people      person   2        2      0        0        2026-09-28
-target-accounts  company  1        1      0        0        2026-09-28
+acme-people      person   2        2      0        0        2026-12-16
+led-accounts     company  1        1      0        0        2026-12-16
+target-accounts  company  1        1      0        0        2026-12-16
 ```
 
-`target-accounts` holds companies and `acme-people` holds people, because each group took its run's last leg. Run `gtme show acme.com` ([`gtme show`](/reference/cli/show)) and it prints the company with its two CSV fields and `accounts.account_line`.
+`target-accounts` and `led-accounts` hold companies and `acme-people` holds people, because each group took its run's last leg. Run `gtme show acme.com` ([`gtme show`](/reference/cli/show)) and it prints the company with its two CSV fields and `accounts.account_line`.
 
 **To get the companies out as a file, add a `csv/deliver` step with `entity_type: company` under its `with:`, or query the group.** Without that key, `csv/deliver` expects people and plan refuses it on a company leg. The query needs no change to the pipeline:
 
