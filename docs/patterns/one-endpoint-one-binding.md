@@ -75,14 +75,14 @@ gtme adapters add neverbounce/verify
 ```
 
 ```
-fetched github.com/gtme-run/gtme-bindings/neverbounce-verify@44bc550969fd722b6cbccb94f3cea783a9266de6 at 44bc550969fd
+fetched github.com/gtme-run/gtme-bindings/neverbounce-verify@6866eb3ad4fd21f2b8c800a5a38ee90e4a3c28ab at 6866eb3ad4fd
 neverbounce/verify v1 — enrich (person)
   calls:       api.neverbounce.com
   demands:     NEVERBOUNCE_API_KEY
   needs:       email* (* required)
   provides:    neverbounce.result, neverbounce.suggested_correction
-  fixtures:    ok — 4 response(s) on file, 1 record(s) extracted
-installed neverbounce/verify at /tmp/you/.gtme/adapters/neverbounce-verify — pinned to 44bc550969fd
+  fixtures:    ok — 5 response(s) on file, 1 record(s) extracted
+installed neverbounce/verify at /tmp/you/.gtme/adapters/neverbounce-verify — pinned to 6866eb3ad4fd
 ```
 
 Here's the part of its `binding.yaml` that matters for this pattern, trimmed:
@@ -135,7 +135,7 @@ The output is similar to the following:
 
 ```
 ...
-run 01MA06A3R3F5YX2SZQD62XGDEN — done (SIMULATED — recorded responses only; nothing sent, nothing persisted)
+run 01MA08ZW7D2EM6F034TR9AKZTK — done (SIMULATED — recorded responses only; nothing sent, nothing persisted)
 step         adapter             in  out  empty  cached  filtered  failed  cost     avoided
 source       csv/source          0   3    -      0       -         -       $0       -
 verify       neverbounce/verify  3   3    -      0       -         -       $0.0240  -
