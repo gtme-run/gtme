@@ -5765,8 +5765,8 @@ passed. Most of that code exists because the pipeline stayed on company
 records: a list of people on a company needs an adapter to walk it. The
 plugin's `create-adapter` skill pointed the same way, sending
 "conditionals, several calls per record ... computation" to a process
-adapter. The registry already had `typesafe/ask` and the Harvest company
-and lead-search bindings.
+adapter. The registry already had `typesafe/ask`, and Harvest company and
+per-company lead-search bindings were in review there.
 **Decision:** Five patterns for building pipelines, documented in a new
 Patterns collection on the docs site and taught by the plugin's skills.
 (1) **Adapters fetch and send; the pipeline decides.** An adapter gets
