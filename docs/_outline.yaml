@@ -83,7 +83,7 @@ collections:
     - { slug: publish-to-registry, name: Publish to the registry, status: reviewed }
   patterns: # ADR-069: how to build so the YAML and SQL say why a record passed
     - { slug: pipeline-decides, name: "Adapters fetch, the pipeline decides", status: reviewed }
-    - { slug: ai-answers-sql-decides, name: "AI answers, SQL decides", status: draft }
+    - { slug: ai-answers-sql-decides, name: "AI answers, SQL decides", status: reviewed }
     - { slug: roll-up-in-sql, name: Judge each record and roll up in SQL, status: draft }
     - { slug: one-endpoint-one-binding, name: "One endpoint, one binding", status: draft }
     - { slug: one-stage-per-pipeline, name: "One pipeline, one stage", status: draft }

@@ -48,7 +48,9 @@ links:
 
 ## The pipeline
 
-**`ask` writes three answers about each person, and `decide` turns them into a verdict.** This page needs no key, spends $0, and sends nothing past your disk. The fixture engine, the one [simulate](/concepts/gate-ladder) uses, answers `ask` from a scripted file instead of a model, so you can see the cut-off move the same answers. Simulate itself keeps nothing, and this page needs the [ledger](/concepts/ledger) to remember the first run.
+**`ask` writes three answers about each person, and `decide` turns them into a verdict.** This page needs no key and spends $0.
+
+`ask` runs on gtme's scripted test engine, which calls no model and replays answers from a file you write. The spec calls it test-only. A real run sets a model key (`ANTHROPIC_API_KEY`) and pays for each judgment on the first run only. [Simulate](/concepts/gate-ladder) uses the same engine but keeps nothing, and this page needs the [ledger](/concepts/ledger) to remember the first run.
 
 Make a folder with its own ledger and four people:
 
@@ -114,11 +116,13 @@ steps:
     idempotency: email
 ```
 
-Save the scripted answers as `answers.json`, one model reply covering all four people, and point the fixture engine at it:
+Save the scripted answers as `answers.json`. The file is a list of model replies, and this one reply answers for all four people:
 
 ```json
 ["[{\"identity_key\":\"jane.doe@acme.com\",\"qualify.fit\":82,\"qualify.owns_budget\":\"yes\",\"qualify.evidence\":true},{\"identity_key\":\"bob@globex.com\",\"qualify.fit\":64,\"qualify.owns_budget\":\"yes\",\"qualify.evidence\":true},{\"identity_key\":\"carol@initech.dev\",\"qualify.fit\":71,\"qualify.owns_budget\":\"unclear\",\"qualify.evidence\":true},{\"identity_key\":\"dana@umbrella.co\",\"qualify.fit\":35,\"qualify.owns_budget\":\"no\",\"qualify.evidence\":false}]"]
 ```
+
+Point the scripted engine at it:
 
 ```sh
 export GTME_AI_ENGINE=fixture GTME_AI_FIXTURE=./answers.json
@@ -141,7 +145,7 @@ out     csv/deliver  1   1    -      0       -         -       $0    -
 total: $0 (estimated) spent
 ```
 
-Jane passes. Bob owns the budget and scores 64, under the cut. Carol scores 71 with an `unclear` budget, and Dana fails all three conditions. The three answers are fields under the pipeline's name, `qualify.fit` and its neighbors, so `gtme query` can read any of them.
+Jane passes. Bob owns the budget and scores 64, under the cut. Carol scores 71 with an `unclear` budget, and Dana fails all three conditions. The answers are stored as fields under the pipeline's name, such as `qualify.fit`, so `gtme query` can read any of them.
 
 Now lower the cut-off. In `decide`, change `value >= 70` to `value >= 60`, and run again:
 
@@ -159,11 +163,11 @@ out: 1 already delivered
 total: $0 spent, $0.0000+? avoided via cache (4 records skipped)
 ```
 
-`ask` asked nobody: all 4 are `cached`. `decide` re-read the stored answers and passed Bob, and `out` wrote him to `out.csv` and skipped Jane, who was already there. Here both runs cost $0 because the answers were scripted. With a real model the first run pays for four judgments, and the second pays for none; the `?` is that model price, which the receipt can't restate.
+`ask` asked nobody: all 4 are `cached`. `decide` re-read the stored answers and passed Bob, and `out` wrote him to `out.csv` and skipped Jane, who was already there. Both runs cost $0 here because the answers were scripted, and `avoided` reads `?` because the scripted engine has no price. With a real model the first run pays for four judgments and the second pays for none.
 
 ## One step asks every question
 
-**When an engine writes every answer into one field, ask every question in one step.** The registry [binding](/concepts/adapter-tiers) `typesafe/ask` sends a record and a set of questions to TypeSafe's Jev model and writes all the answers to one field, `typesafe.answers`, keyed by question name. A binding caches by its fields, so a second `typesafe/ask` step on the same record finds `typesafe.answers` current and is skipped. This is a step config, which needs `TYPESAFE_API_KEY` to run, with the filter that reads it:
+**When an engine writes every answer into one field, ask every question in one step.** The registry [binding](/concepts/adapter-tiers) `typesafe/ask` sends a record and a set of questions to TypeSafe's Jev model and writes all the answers to one field, `typesafe.answers`, keyed by question name. A `noul` question gets back a probability from 0 to 1 that the answer is yes. A binding caches by its fields, so a second `typesafe/ask` step on the same record finds `typesafe.answers` current and is skipped. Here's the step, which needs `TYPESAFE_API_KEY`, and the filter that reads it:
 
 ```yaml
   - id: ask
@@ -204,10 +208,10 @@ Ask every question of every record, even one whose answer the SQL may ignore. "O
         give specific evidence for both.
 ```
 
-Change 70 to 60 and run again under the same fixture engine:
+Run it, change 70 to 60, and run it again. With a scripted verdict for each person, the second run's step line reads:
 
 ```
-fit: 4 in, 4 out, 0 cached, 0 filtered, 0 failed
+fit: 4 in, 1 out, 0 cached, 3 filtered, 0 failed
 ```
 
 Nothing is cached. The prompt changed, so every record is judged again, and with a model, paid for again. The next reader sees a verdict and a reason per person, and no score. They can't ask how many people sat between 60 and 70, or which condition knocked Carol out, without another paid run.
@@ -216,9 +220,9 @@ Nothing is cached. The prompt changed, so every record is judged again, and with
 
 ## Why it's this way
 
-**A model's answer is expensive and SQL is free, so the part you'll change goes in SQL.** The decision record [ADR-069](/decisions#adr-069) makes this the second of five patterns, under the rule that [adapters fetch, the pipeline decides](/patterns/pipeline-decides). The judgment cache ([ADR-039](/decisions#adr-039)) keys an AI step's reuse on its adapter, model, prompt, and output shape, and the SQL after it is in none of those. Declared fields ([ADR-033](/decisions#adr-033)) are what let the model write typed answers for SQL to read.
+**A model's answer costs money and SQL is free, so the part you'll change goes in SQL.** The decision record [ADR-069](/decisions#adr-069) makes this the second of five patterns, under the rule that [adapters fetch, the pipeline decides](/patterns/pipeline-decides). The judgment cache ([ADR-039](/decisions#adr-039)) keys an AI step's reuse on its adapter, model, prompt, and output shape, and the SQL after it is in none of those. Declared fields ([ADR-033](/decisions#adr-033)) are what let the model write typed answers for SQL to read.
 
-What it gives up: every record pays for every question, including the ones a knock-out drops. The decision is a query instead of a sentence, which is longer to write. And the model never sees the cut-off, so it can't lean a borderline case toward the line.
+What it gives up: every record pays for every question, including the ones a knock-out drops. And the model never sees the cut-off, so it can't lean a borderline case toward the line.
 
 ## Where it shows up
 
