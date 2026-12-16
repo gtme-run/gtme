@@ -23,9 +23,9 @@ var prices = map[string]price{
 	"claude-sonnet-4-6": {3, 15},
 	"claude-sonnet-4-5": {3, 15},
 	// Haiku 5.5 list price up to a 100K-token prompt; a gtme batch is far below it.
-	"claude-haiku-5-5":  {0.10, 0.50},
-	"claude-haiku-4-5":  {1, 5},
-	"claude-fable-5":    {10, 50},
+	"claude-haiku-5-5": {0.10, 0.50},
+	"claude-haiku-4-5": {1, 5},
+	"claude-fable-5":   {10, 50},
 }
 
 // Price estimates the cost of one call. The second return reports whether the
