@@ -196,7 +196,7 @@ initech.com  1            0
 
 Initech has a data analyst and a VP, but they're two people, so it fails. Because each question was answered on one person, the rollup can require both answers on the same person.
 
-In real use, `answers` is an AI step that reads each person's profile, and `to-people` is a vendor traverse, such as the registry's lead search per company. That binding declares `relation: { name: works_at, from: parent }`, so the people it adds carry `works_at` to their company, and `to-company` follows it back the same way.
+In real use, `answers` is an AI step that reads each person's profile, and `to-people` is a vendor traverse, such as the registry's lead search per company. That binding declares `relation: { name: works_at, from: record }`, so the edge starts at each person it adds and carries `works_at` to their company, and `to-company` follows it back the same way.
 
 ## The shape it replaces
 
