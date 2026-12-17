@@ -4,7 +4,7 @@ description: Contribute a verified binding to gtme-bindings, pinned in its index
 for: "You have a binding that passes gtme adapters verify in your project, and you want anyone to install it by its id."
 learn:
   - "where a binding's folder goes in the registry and which checks its CI runs"
-  - "write the index row that pins your commit and its content hash"
+  - "compile the index row that pins your commit and its content hash"
   - "preview your row with gtme adapters search before you push"
   - "what the pull request's checks and reviewers look at"
 order: 19
@@ -48,13 +48,13 @@ The registry is [gtme-bindings](https://github.com/gtme-run/gtme-bindings) on Gi
 ## Before you start
 
 - **Write and verify the binding first**, as in [Add a vendor with a binding](/guides/add-a-binding). This guide publishes that binding, `stacklens/companies`, from the project's `adapters/` folder.
-- **You need** gtme, `git`, `python3`, a GitHub account, and the GitHub CLI, `gh`, signed in.
+- **You need** gtme, `git`, a GitHub account, and the GitHub CLI, `gh`, signed in. The registry's index script needs `python3` with PyYAML: install it with `python3 -m pip install pyyaml`, or use `uv run scripts/index.py` in place of `scripts/index.py` in each command.
 - **Spend:** nothing. Nothing in this guide calls a vendor, so no vendor key is needed: verify replays fixtures offline.
 - **Sends:** the fork, the push, and the pull request are writes to GitHub under your account. Nothing else leaves your machine.
 
 Stacklens is an invented vendor, so it will never be in the registry. The outputs on this page came from a scratch copy of gtme-bindings. Your ids, hashes, and commits will differ.
 
-The registry lists a binding in one of two ways (the decision record, [ADR-042](/decisions#adr-042)). This guide takes the *verified* way: the folder lives in gtme-bindings, and the registry's CI, the checks GitHub makes on every pull request, verifies your fixtures on every change. To keep the folder in your own repository instead, add only the index row, with `tier: community`, `source.url` pointing at your repository, and `sha` and `sha256` taken from it.
+The registry lists a binding in one of two ways (the decision record, [ADR-042](/decisions#adr-042)). This guide takes the *verified* way: the folder lives in gtme-bindings, and the registry's CI, the checks GitHub makes on every pull request, verifies your fixtures on every change.
 
 ## Add the binding to your fork
 
@@ -91,7 +91,7 @@ The registry lists a binding in one of two ways (the decision record, [ADR-042](
 
     Replace `PROJECT_DIR` with the project folder that holds your binding. Keep the folder's name: the index row's `path` names it, and `gtme adapters add` installs to a folder of the same name.
 
-1. Replace real people in the fixtures. A fixture recorded from a live account can hold real names, emails, and companies. The registry's README asks for made-up values in the vendor's real field names and structure, so edit the values in `fixtures/conformance.json` and leave its keys and nesting alone.
+1. Replace real people in the fixtures. A fixture recorded from a live account can hold real names, emails, and companies. The registry's [README](https://github.com/gtme-run/gtme-bindings#contribute-a-binding) asks for made-up values in the vendor's real field names and structure, so edit the values in `fixtures/conformance.json` and leave its keys and nesting alone.
 
 1. Verify every binding in the clone, the same check the registry's CI makes:
 
@@ -127,72 +127,88 @@ The registry lists a binding in one of two ways (the decision record, [ADR-042](
     git commit -m "stacklens/companies: companies that use a given technology"
     ```
 
-    The index row records this commit's sha, and a commit can't contain its own sha, so the row goes in a second commit.
+    The index row pins this commit's sha, and a commit can't contain its own sha, so the row goes in a second commit.
 
 ## List it in the index
 
-1. Print the commit's sha, and the folder's content hash with the registry's `scripts/hash.sh`:
+1. Compile the folder's index row from its binding, and pin it to the commit you just made. `scripts/index.py` comes with your clone:
 
     ```sh
-    git rev-parse HEAD
+    scripts/index.py --pin stacklens/companies
+    ```
+
+    The output is the following:
+
+    ```
+    index.json updated
+    stacklens/companies: write its description in index.json
+    ```
+
+    The script added your row at the end of the `bindings` list. It exits with status 1 and that reminder until you write the `description`, which is the one field it can't derive.
+
+1. Look at the row it wrote:
+
+    ```sh
+    git diff index.json
     ```
 
     The output is similar to the following:
 
     ```
-    e65b97a684bb879d4bd4ee91edf183a1f9be5252
+    ...
+    +    {
+    +      "id": "stacklens/companies",
+    +      "description": "(write one sentence: what this binding does and what it costs)",
+    +      "vendor": "stacklens",
+    +      "role": "source",
+    +      "entity_type": "company",
+    +      "provides": [
+    +        "company_domain",
+    +        "company_name",
+    +        "company_employees",
+    +        "company_industry",
+    +        "stacklens.id",
+    +        "stacklens.technologies"
+    +      ],
+    +      "credentials": [
+    +        "STACKLENS_API_KEY"
+    +      ],
+    +      "source": {
+    +        "url": "github.com/gtme-run/gtme-bindings",
+    +        "path": "stacklens-companies",
+    +        "ref": "main",
+    +        "sha": "b9b4fbd5e948cee6c39e3371911a0da6f3e8b3e5"
+    +      },
+    +      "sha256": "5e5d2b48e2c219f96769be6ed4843aeac20365bf78854576dca3c54bd58e95ae",
+    +      "tier": "verified",
+    +      "since": "2026-12-17"
+         }
+    ...
     ```
 
-    ```sh
-    scripts/hash.sh stacklens-companies
-    ```
+    **Don't edit `vendor`, `role`, `entity_type`, `needs`, `provides`, `credentials`, or `sha256` by hand.** The script rewrites them from `binding.yaml` each time you call it, and the registry's CI fails a row where they don't match. `sha` is the commit that added your folder, and only `--pin` moves it. `sha256` is the folder's content hash: `gtme adapters add` fetches the pinned commit and refuses to install if the folder's files hash to anything else.
 
-    The output is similar to the following:
+    The registry's other tier, *community*, keeps the folder in your own repository. `scripts/index.py` compiles rows only for folders in the registry, so you write a community row by hand. Set `tier` to `community`, `source.url` to your repository, `sha` to the commit that holds the folder, and `sha256` to the hash the registry's `scripts/hash.sh` prints for the folder.
 
-    ```
-    d3725babb4ca18da95b84e4cc372f95c81b74d7695303d83dccab5abf0a1f776
-    ```
-
-    The content hash is a sha256 over every file in the folder. `gtme adapters add` computes the same hash after it fetches, and refuses to install on a mismatch.
-
-1. In `index.json`, add your entry at the end of the `bindings` list, and set `generated_at` at the top of the file to the output of `date -u +%Y-%m-%dT%H:%M:%SZ`:
+1. In `index.json`, replace the `description` placeholder with one sentence. Search cuts it to 60 characters, so lead with the role and what the records are. The cost is the one in the binding's `cost` block:
 
     ```json
-    {
-      "id": "stacklens/companies",
-      "description": "Source companies that use a given technology from Stacklens, with each company's technology list; page pagination, $0.02 per record.",
-      "vendor": "stacklens",
-      "role": "source",
-      "entity_type": "company",
-      "provides": [
-        "company_domain",
-        "company_name",
-        "company_employees",
-        "company_industry",
-        "stacklens.id",
-        "stacklens.technologies"
-      ],
-      "credentials": [
-        "STACKLENS_API_KEY"
-      ],
-      "source": {
-        "url": "github.com/gtme-run/gtme-bindings",
-        "path": "stacklens-companies",
-        "ref": "main",
-        "sha": "COMMIT_SHA"
-      },
-      "sha256": "CONTENT_SHA256",
-      "tier": "verified",
-      "since": "2026-09-28"
-    }
+    "description": "Source companies that use a given technology from Stacklens, with each company's technology list; $0.02 per record.",
     ```
 
-    Replace the following:
+1. Check the index, the same check the registry's CI makes:
 
-    - `COMMIT_SHA`: the output of `git rev-parse HEAD`
-    - `CONTENT_SHA256`: the output of `scripts/hash.sh`
+    ```sh
+    scripts/index.py --check
+    ```
 
-    `role`, `entity_type`, `provides`, and `credentials` repeat what verify printed. `since` is the date you publish. Leave `ref` as `main`, because `sha` is what pins. Search shows the first 60 characters of `description`, so lead with the role and what the records are.
+    The output is the following:
+
+    ```
+    11 entries, derived fields and pins consistent
+    ```
+
+    If the placeholder is still there, the check prints `stacklens/companies: write its description in index.json` and exits with status 1.
 
 1. In a second terminal, from the clone, serve it over HTTP, because gtme reads an index only from a URL:
 
@@ -213,18 +229,13 @@ The registry lists a binding in one of two ways (the decision record, [ADR-042](
     stacklens/companies  source  verified  gtme adapters add stacklens/companies  Source companies that use a given technology from Stacklens…
     ```
 
-    gtme checked the whole file against the index schema before it searched. A row that breaks the schema fails the search and names the key, such as a hash pasted short:
+    When the row reads the way you want, stop the server.
 
-    ```
-    gtme: adapters: registry index http://localhost:8000/index.json does not conform to registry-index.schema.json: jsonschema: '/bindings/6/sha256' does not validate with https://gtme.spec/schemas/registry-index.schema.json#/properties/bindings/items/properties/sha256/pattern: does not match pattern '^[0-9a-f]{64}$'
-    ```
-
-    Stop the server when the row reads the way you want.
-
-1. Commit the index row as a second commit:
+1. Commit the index row as a second commit. `HEAD` is still the folder's commit, so the message names the pin:
 
     ```sh
-    git commit -am "index: stacklens/companies, verified"
+    git commit -am \
+        "index: stacklens/companies pinned at $(git rev-parse --short HEAD)"
     ```
 
 ## Open the pull request
@@ -238,19 +249,30 @@ gh pr create --fill-first
 
 `gh` opens the pull request on the registry and prints its URL. `--fill-first` takes the title and body from the folder's commit. `gh pr checks` shows the registry's checks as they finish.
 
-**The registry's CI and a maintainer check the pull request.** The registry's `verify` workflow checks the pull request. It builds gtme, repeats the verify loop you ran, and recomputes the hash of every verified row. If a file in the folder changed after you hashed it, the hash check fails with a line like this:
+**The registry's CI and a maintainer check the pull request.** The registry's `verify` workflow builds gtme, repeats the verify loop you ran, and checks the index with `scripts/index.py --check`. If you changed a file in the folder after you pinned it, the check fails with a line like this:
 
 ```
-stacklens/companies: index d3725babb4ca != content 092c2fcc3f94
+stacklens/companies: its folder changed since it was pinned (commit the change, then scripts/index.py --pin stacklens/companies)
 ```
 
-Rehash with `scripts/hash.sh` and update `sha256`. If you amended or rebased the folder's commit, its sha changed too, so update `sha` to match. CI doesn't check `sha`, so before you push, compare it with the folder's last commit:
+If you amended or rebased the folder's commit, the pin names a commit your branch no longer has, and the check fails with this line instead:
+
+```
+stacklens/companies: pin b9b4fbd is not in this branch's history, so an amend or rebase replaced it (scripts/index.py --pin stacklens/companies)
+```
+
+Both have the same fix. Commit any change, pin the row again, commit `index.json`, and push:
 
 ```sh
-git log -1 --format=%H -- stacklens-companies
+scripts/index.py --pin stacklens/companies
+git commit -am \
+    "index: stacklens/companies pinned at $(git rev-parse --short HEAD)"
+git push
 ```
 
-A maintainer then reads the pull request. What verify printed is the surface they read ([ADR-042](/decisions#adr-042)): the host the binding calls, the key it demands, and the fields it provides.
+The pin moves to your branch's latest commit, and the hash follows it. `scripts/index.py --check` catches either failure on your machine before you push.
+
+A maintainer then reads the pull request. What verify printed is the surface they read: the host the binding calls, the key it demands, and the fields it provides. The maintainer merges with a merge commit, which keeps your pinned commit in the registry's history.
 
 ## What you have now
 
@@ -263,26 +285,26 @@ gtme adapters add stacklens/companies
 The output is similar to the following:
 
 ```
-fetched github.com/gtme-run/gtme-bindings/stacklens-companies@e65b97a684bb879d4bd4ee91edf183a1f9be5252 at e65b97a684bb
+fetched github.com/gtme-run/gtme-bindings/stacklens-companies@b9b4fbd5e948cee6c39e3371911a0da6f3e8b3e5 at b9b4fbd5e948
 stacklens/companies v1 — source (company)
   calls:       api.stacklens.example
   demands:     STACKLENS_API_KEY
   needs:       none
   provides:    company_domain, company_employees, company_industry, company_name, stacklens.id, stacklens.technologies
   fixtures:    ok — 3 response(s) on file, 5 record(s) extracted
-installed stacklens/companies at /tmp/gtme-pub/.gtme/adapters/stacklens-companies — pinned to e65b97a684bb
+installed stacklens/companies at /tmp/you/.gtme/adapters/stacklens-companies — pinned to b9b4fbd5e948
 ```
 
 The bare id resolved to the row's `sha`, the commit that added your folder, so it installs the same commit as `github.com/gtme-run/gtme-bindings/stacklens-companies@SHA` would ([ADR-059](/decisions#adr-059)). `add` verified the binding and matched its hash before it installed anything, and it recorded the pin in `.source.json` beside the binding ([SPEC §8](/spec#gtme-adapters--the-bindings-registry-adr-042)). Nothing moves that pin until whoever installed it updates to a new reference, such as `gtme adapters update stacklens/companies @main`.
 
-A fix works the same way: a pull request that changes the folder, then updates the row's `sha` and `sha256`.
+A later fix to the binding is the same two commits: the change to the folder, then `scripts/index.py --pin` and `index.json`.
 
 ## Hand it to Claude Code
 
 **Paste this line into Claude Code for your own binding:**
 
 ```text
-Publish my gtme binding in PROJECT_DIR/adapters/FOLDER to gtme-run/gtme-bindings: fork and clone it, copy the folder in, replace real people in the fixtures with made-up values, run the registry's verify loop, commit the folder, add its index.json row with the commit sha and scripts/hash.sh output and set generated_at, preview it with GTME_REGISTRY, and stop before you push.
+Publish my gtme binding in PROJECT_DIR/adapters/FOLDER to gtme-run/gtme-bindings: fork and clone it, copy the folder in, replace real people in the fixtures with made-up values, run the registry's verify loop, commit the folder, run the registry's scripts/index.py --pin with the binding's id (it exits 1 until the description is written), write the row's description, run scripts/index.py --check, preview it with GTME_REGISTRY and stop the preview server, commit index.json, and stop before you push.
 ```
 
 Replace the following:
