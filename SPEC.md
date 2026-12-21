@@ -999,6 +999,18 @@ per §4a — an ad-hoc name is namespaced unless the config maps it to a
 canonical field — and the runtime MUST validate the step's output against
 the derived provides exactly as it validates static provides (§5).
 
+**Renamed output — `as:` (ADR-070):** an enrich or verify step whose
+adapter declares static `provides` MAY carry `as:` (§9), a map from an
+output field to the name this step writes instead. The planner MUST
+reject a key the adapter does not provide, a key or value that is not
+vendor-namespaced (§4a), and a value that is also another output of the
+same step. The step's effective provides are the adapter's with the
+mapped names in place, and the planner uses them for the available-field
+set. The runtime MUST validate the adapter's output against its manifest
+under the adapter's own names, then store each mapped field under its new
+name only. `gtme plan` MUST print each renamed field with the adapter's
+name beside it.
+
 **Declared AI provides (ADR-033):** an AI-role step MAY carry a step-level
 `provides:` — a list of field names, or a JSON-Schema object whose
 property names are the fields and whose values MAY declare `type`,
@@ -1111,7 +1123,10 @@ At execution time, per step, per record:
 - **Cache check (enrich/verify):** if every field in the step's
   `provides` already has a current value within the freshness window,
   the runner MUST skip the record (`step_events.event='skipped_cache'`, no
-  adapter call, no cost).
+  adapter call, no cost). For a step with `as:` these are the mapped names
+  (ADR-070), so two steps using one adapter are cached apart. A runner
+  that also skips a record because the adapter answered recently without
+  returning every field MUST count only answers given under the same `as:`.
 - **Judgment cache (AI roles; ADR-039):** before dispatching a record to
   an AI step the runner MUST compute the step's *judgment signature* — a
   hash over the adapter id, the model identifier, the `template:` source
@@ -1982,8 +1997,12 @@ rejects `uses:` outside filter/compose. The ingress half is
 name* → *CSV header as written*. Both mapping keys read
 destination-vocabulary → source-vocabulary. No interior step may carry a
 mapping block (ADR-018): declarative mappings at the two edges are
-plan-validatable; the interior speaks only canonical names. Steps execute
-strictly in order; within
+plan-validatable; the interior speaks only canonical names. The one
+exception is `as:` (ADR-070), valid only on an enrich or verify step whose
+adapter declares static `provides`: a map of *namespaced field the adapter
+provides* → *namespaced field this step writes* (§7). It never maps to or
+from a canonical name, and the planner MUST reject it on any other step.
+Steps execute strictly in order; within
 a step, records process with a worker pool (default concurrency 4,
 `GTME_CONCURRENCY` to override), except AI steps which process in batches of
 `batch_size` (default 25) — one adapter invocation per batch. `waterfall:`
@@ -3092,6 +3111,21 @@ decided contract, not shipped behavior.
   using `{{jobTitle}}` is not checked (ADR-066); a custom-variable
   target missing from the sequence is still blocked as before; `make
   check` passes.
+- **M39 — a step names its output (ADR-070; §7, §9). Queued.**
+  `as:` on an enrich or verify step with static provides, checked in
+  `gtme plan`, applied after the manifest check and before the ledger
+  write, and read by both cache rules. Acceptance, offline, with a fixture
+  binding that provides one namespaced field and one optional one: two
+  steps using it on the same records, one with `as:`, both dispatch on the
+  first run and are both `skipped_cache` on the second; the same holds
+  when the optional field is never returned; each answer is current under
+  its own name and nothing is written under the adapter's name by the
+  mapped step; a later step's `uses:` finds the mapped name, and the
+  adapter's name is a plan error when only the mapped step provides it; a
+  canonical name on either side, a key the adapter doesn't provide, a
+  colliding value, and `as:` on an `ai/*`, `sql/*`, `text/*`,
+  `http/enrich`, source, traverse or deliver step are plan errors naming
+  the step; a frozen bundle keeps `as:`; `make check` passes.
 - **M28 — types and traverse (ADR-054; §3, §4, §4a, §5, §6, §7, §8, §9,
   §10a, §13). Built 2026-09-05 (changelog v0.43).** A type is a file: `spec/fields/*.json` gain
   `kind`, `identity` and per-field `reference`, §4 derivation reads the
@@ -3468,6 +3502,14 @@ one session reads the same both ways (ADR-064).
 Format: [Keep a Changelog](https://keepachangelog.com/). This project does
 not yet have numbered releases; entries are keyed by the reconciliation
 pass that produced them.
+
+### v0.66 — 2026-12-21 (ADR-070 reconciliation: `as:`; build queued as M39)
+**Added:** §7 and §9: `as:`, a step key that renames an installed
+adapter's vendor-namespaced outputs; §11 M39 queued. **Changed:** §7's
+cache check reads the mapped names, and an adapter's recent answer counts
+only under the same `as:`; §9's rule against interior mapping (ADR-018)
+gains this one exception. A pipeline without `as:` is unaffected. No wire,
+ledger or exit-code change.
 
 ### v0.65 — 2026-11-11 (ADR-067 reconciliation: the plugin's console)
 **Changed:** §13's "dashboards or any UI" non-goal is scoped to the
