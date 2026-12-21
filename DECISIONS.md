@@ -5823,6 +5823,80 @@ vendor takes, and a decision about records is a pipeline step in either
 tier. The docs and the plugin are outside the binary, and the round trip
 uses `sql/traverse` as ADR-054 defines it.
 
+### ADR-070: `as:` — a step names its adapter's output
+**Status:** Proposed (2026-12-21 — from a pipeline that asks one engine
+twice about each record; human-approved by merging this packet)
+**Context:** An `ai/*` step and `sql/transform` name their outputs with
+`provides:`, and `http/enrich` with `field:`. An installed adapter's
+output names are fixed in its manifest, so two steps using one adapter on
+one record write the same fields. The case is a screen and a detail read:
+ask `typesafe/ask` a few questions about every company, fetch more only
+for those that pass, then ask again with what was fetched. Both asks
+write `typesafe.answers`. Two things go wrong. The second read replaces
+the first as the current value, so the pipeline needs a `sql/transform`
+after the first ask whose only job is to copy it. And the cache check
+(§7) finds `typesafe.answers` fresh from the first ask, so the second
+never runs. On a scratch ledger with the binding's defaults and a local
+stand-in for the API, two asks with different questions over two
+companies made two calls, and the receipt counted the second step's
+records as cached. The way out today is `cache: 0d` with `respend: true`,
+which pays for every record on every run.
+**Decision:** (1) **`as:` is a step key**, a map from a field the adapter
+provides to the field this step writes instead:
+
+```yaml
+  - id: detail
+    use: typesafe/ask
+    as:
+      typesafe.answers: detail.answers
+```
+
+(2) **Vendor-namespaced names only, on both sides.** Each key MUST be a
+namespaced field in the adapter's `provides`, and each value a namespaced
+name (§4a). Canonical fields can't be renamed, to or from: they carry
+identity keys, normalization and references, and the adapter owns that
+mapping (ADR-018). (3) **It replaces the name; it doesn't copy.** The
+adapter's output is validated against its manifest under its own names,
+then stored under the step's. The step's effective provides are the
+mapped names, and everything after reads those: the available-field set,
+the cache check, `gtme plan`, and provenance, whose source is still the
+adapter. An unmapped field keeps its name. (4) **The cache asks about
+this step's answer.** The check on fresh fields uses the mapped names.
+The second rule (2026-08-13, "Cache-skip also checks provenance") skips a
+record when the adapter wrote anything for it inside the window, so with
+a rename alone the detail ask would still be skipped whenever a mapped
+or optional field is absent. It now counts only an answer the
+adapter gave under the same `as:`, where no `as:` is itself one case.
+(5) **`enrich` and `verify` steps on an adapter whose provides are
+static.** A step that already names its output (`ai/*`, `sql/*`,
+`text/*`, `http/enrich`) refuses it and names the key to use. Sources,
+traverses and delivers refuse it.
+**Consequences:** Two asks about one record can each be cached, and the
+copy step goes. ADR-069's pattern (2) keeps its default, one step asking
+every question about a record; a second ask is for a state that holds
+something fetched because of the first one's answers. A pipeline without
+`as:` behaves as before. Adding or changing `as:` on an existing step
+makes the next run pay again for its records, because no answer is stored
+under the new name. `as:` does not make a cached answer notice a
+reworded question: that is still `cache: 0d` for one run.
+**Rejected:** *Step-level `provides:` on installed adapters:* on an AI
+step it declares a shape, and a list of names can't say which output each
+one renames. *Naming every output by step id:* it would rename the fields
+of every existing pipeline and hide that two pipelines hold the same
+vendor fact. *An output-name option in each binding:* each author would
+rebuild it, and the planner reads output names from config only for
+built-ins.
+*Copying with `sql/transform`:* it keeps the first answer but not the
+cache. *Renaming inputs too:* a step reads the current value when it
+runs, and the `sql/transform` that builds `typesafe.state` runs just
+before each ask, so nothing is lost; it can be added if a case appears.
+**Spec impact:** AMEND — §7 (`as:` in the plan walk, and the cache check
+under it), §9 (the key, and ADR-018's rule on interior mapping), §11
+(M39). No wire, ledger DDL or exit-code change. ADR-018 is amended in
+part: "no interior step may carry a mapping block" now has this one
+exception, which maps between namespaced names and never to or from a
+canonical one.
+
 ### ADR-054: `traverse` — a run is a sequence of typed segments, and a type is a file
 **Status:** Accepted (2026-09-05 — design session; answers ADR-008's parked
 question and ROADMAP.md's "Entity types" (until this packet, "Object
