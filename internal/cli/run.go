@@ -6,6 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/gtme-run/gtme/internal/adapters"
@@ -160,31 +163,68 @@ func cmdRun(ctx context.Context, env Env, args []string) error {
 	return nil
 }
 
-// cmdPlan validates a pipeline and prints the resolved plan without executing it.
+// stringListFlag collects repeatable string flags (e.g. --trace a --trace b).
+type stringListFlag []string
+
+func (f *stringListFlag) String() string { return strings.Join(*f, ",") }
+func (f *stringListFlag) Set(v string) error {
+	*f = append(*f, v)
+	return nil
+}
+
+// openBrowser launches the OS default browser for a local HTML file.
+// Replaced in tests so CLI tests never spawn a real browser.
+var openBrowser = func(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", abs)
+	default:
+		cmd = exec.Command("xdg-open", abs)
+	}
+	return cmd.Start()
+}
+
+// cmdPlan validates one or more pipelines (in execution order) and prints the
+// resolved plan or its field-level lineage without executing anything.
 func cmdPlan(ctx context.Context, env Env, args []string) error {
 	fs := flag.NewFlagSet("plan", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	// ADR-051: two renderings of the same resolved plan, never a second plan.
 	viz := fs.Bool("viz", false, "append a diagram of the resolved plan")
 	vizOnly := fs.Bool("viz-only", false, "print the diagram in place of the listing")
+	// Field-level lineage interfaces over the resolved plan(s).
+	unused := fs.Bool("unused", false, "print fields and typesafe/ask questions read by no later step")
+	var traces stringListFlag
+	fs.Var(&traces, "trace", "trace a field or question forwards and backwards (repeatable)")
+	lineageJSON := fs.Bool("lineage-json", false, "write the field-level lineage graph as JSON to stdout")
+	htmlPath := fs.String("html", "", "write an interactive field-level lineage webpage to PATH (or '-' for stdout)")
+	openFlag := fs.Bool("open", false, "with --html PATH, open the generated webpage in the default browser")
+
 	positional, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(positional) != 1 {
-		return fail(ExitValidation, "usage: gtme plan pipeline.yaml [--viz|--viz-only]")
+	if len(positional) < 1 {
+		return fail(ExitValidation, "usage: gtme plan pipeline.yaml [pipeline2.yaml ...] [--viz|--viz-only] [--unused] [--trace FIELD] [--lineage-json] [--html PATH [--open]]")
 	}
 	if *viz && *vizOnly {
 		return fail(ExitValidation, "--viz and --viz-only contradict each other: --viz appends the diagram to the listing, --viz-only prints it alone")
 	}
-
-	// A bundle plans as it runs (#93), so its group references meet the
-	// ledger's at plan, the first rung of the gate (ADR-029).
-	p, done, err := loadPipeline(env, positional[0])
-	if err != nil {
-		return err
+	if *openFlag && *htmlPath == "" {
+		return fail(ExitValidation, "--open requires --html PATH")
 	}
-	defer done()
+	if *openFlag && *htmlPath == "-" {
+		return fail(ExitValidation, "--open cannot be used with --html - (stdout)")
+	}
+	if *lineageJSON && *htmlPath == "-" {
+		return fail(ExitValidation, "--lineage-json and --html - both write to stdout; pass a file path to --html")
+	}
+
 	// The ledger is read at plan time (SPEC §7: group references, config
 	// values, SQL EXPLAIN — all read-only, zero network, zero spend). It is
 	// opened here the way `gtme run` opens it; a fresh one is empty, which
@@ -194,25 +234,114 @@ func cmdPlan(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	defer l.Close()
-	plan, err := planner.Build(ctx, p, l)
-	if err != nil {
-		return planFailure(err)
+
+	// Resolve every pipeline in order, carrying upstream terminus/deliver
+	// groups forward so composed multi-pipeline runs validate end-to-end
+	// even before the first pipeline has run.
+	plans := make([]*planner.Plan, 0, len(positional))
+	plannedGroups := map[string]string{}
+	for _, path := range positional {
+		plan, err := buildOnePlan(ctx, env, path, l, plannedGroups)
+		if err != nil {
+			return err
+		}
+		plans = append(plans, plan)
+		for gname, et := range plan.OutputGroups() {
+			plannedGroups[gname] = et
+		}
 	}
-	if err := plan.CheckGroups(ctx, l); err != nil {
-		return planFailure(err)
+
+	hasLineageMode := *unused || len(traces) > 0 || *lineageJSON || *htmlPath != ""
+	// Default listing / --viz / --viz-only: preserved identically whenever
+	// no lineage-only flag is passed, or when --viz/--viz-only is explicitly requested.
+	if !hasLineageMode || *viz || *vizOnly {
+		for i, plan := range plans {
+			if i > 0 {
+				fmt.Fprintln(env.Stderr)
+			}
+			if !*vizOnly {
+				planner.Print(env.Stderr, plan)
+			}
+			if *viz || *vizOnly {
+				if *viz {
+					fmt.Fprintln(env.Stderr)
+				}
+				planner.Viz(env.Stderr, plan)
+			}
+		}
 	}
-	// The listing is the normative surface (SPEC §7): the diagram never
-	// replaces it unless asked, and never carries a fact it does not.
-	if !*vizOnly {
-		planner.Print(env.Stderr, plan)
+
+	if !hasLineageMode {
+		return nil
 	}
-	if *viz || *vizOnly {
-		if *viz {
+
+	g := planner.BuildLineage(plans, positional)
+
+	if *lineageJSON {
+		if err := planner.WriteLineageJSON(env.Stdout, g); err != nil {
+			return fail(ExitOther, "writing lineage json: %v", err)
+		}
+	}
+	if *htmlPath != "" {
+		if *htmlPath == "-" {
+			if err := planner.WriteLineageHTML(env.Stdout, g); err != nil {
+				return fail(ExitOther, "writing lineage html: %v", err)
+			}
+		} else {
+			if dir := filepath.Dir(*htmlPath); dir != "" && dir != "." {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					return fail(ExitOther, "creating directory for %s: %v", *htmlPath, err)
+				}
+			}
+			f, err := os.Create(*htmlPath)
+			if err != nil {
+				return fail(ExitOther, "creating %s: %v", *htmlPath, err)
+			}
+			werr := planner.WriteLineageHTML(f, g)
+			cerr := f.Close()
+			if werr != nil {
+				return fail(ExitOther, "writing %s: %v", *htmlPath, werr)
+			}
+			if cerr != nil {
+				return fail(ExitOther, "closing %s: %v", *htmlPath, cerr)
+			}
+			fmt.Fprintf(env.Stderr, "lineage html → %s\n", *htmlPath)
+			if *openFlag {
+				if err := openBrowser(*htmlPath); err != nil {
+					return fail(ExitOther, "opening %s: %v", *htmlPath, err)
+				}
+			}
+		}
+	}
+	if *unused {
+		if *viz || *vizOnly {
 			fmt.Fprintln(env.Stderr)
 		}
-		planner.Viz(env.Stderr, plan)
+		planner.WriteUnused(env.Stderr, g)
+	}
+	for i, q := range traces {
+		if i > 0 || *unused || *viz || *vizOnly {
+			fmt.Fprintln(env.Stderr)
+		}
+		planner.WriteTrace(env.Stderr, g, q)
 	}
 	return nil
+}
+
+func buildOnePlan(ctx context.Context, env Env, path string, l *ledger.Ledger, plannedGroups map[string]string) (*planner.Plan, error) {
+	p, done, err := loadPipeline(env, path)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	plan, err := planner.BuildWithGroups(ctx, p, l, plannedGroups)
+	if err != nil {
+		return nil, planFailure(err)
+	}
+	if err := plan.CheckGroupsWith(ctx, l, plannedGroups); err != nil {
+		return nil, planFailure(err)
+	}
+	return plan, nil
 }
 
 // loadPipeline loads a pipeline file or a campaign bundle. A bundle path is

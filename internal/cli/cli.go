@@ -152,7 +152,8 @@ func usage(w io.Writer) {
 
 Usage:
   gtme init                          create ~/.gtme and the ledger
-  gtme plan pipeline.yaml            validate + print a plan, no execution
+  gtme plan pipeline.yaml [p2.yaml ...]
+                                     validate + print a plan, no execution (--viz, --unused, --trace, --lineage-json, --html)
   gtme run  pipeline.yaml [--resume RUN_ID]
   gtme query "SQL"                   read-only SQL against the ledger
   gtme query --save NAME "SQL"       save a segment

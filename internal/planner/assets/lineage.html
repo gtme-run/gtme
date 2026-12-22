@@ -1,0 +1,3233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>gtme / field lineage</title>
+<style>
+/* gtme.run visual tokens — see gtme-site/DESIGN.md */
+:root {
+  color-scheme: light dark;
+  --page: #f3f4f6;
+  --bg: #ffffff;
+  --bg-subtle: #f8f9fb;
+  --fg: #1f2937;
+  --ink: #111827;
+  --muted: #5b6474;
+  --border: #e2e5ea;
+  --rule: #cfd5de;
+  --code-bg: #f5f6f8;
+  --builder-blue: #2b45c4;
+  --accent: var(--builder-blue);
+  --accent-hover: #1f36a3;
+  --accent-soft: #eef2ff;
+  --accent-ink: #ffffff;
+  --inferred: #0d9488;
+  --inferred-soft: #f0fdfa;
+  --might: #d97706;
+  --might-soft: #fffbeb;
+  --unused: #dc2626;
+  --unused-soft: #fef2f2;
+  --group: #059669;
+  --group-soft: #ecfdf5;
+  --entity-company: #2b45c4;
+  --entity-person: #7c3aed;
+  --entity-other: #0891b2;
+  --shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 1px 3px rgba(17, 24, 39, 0.06);
+  --radius: 12px;
+  --header-h: 3.5rem;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-head: "Space Grotesk", var(--font-sans);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --page: #0e1014;
+  --bg: #161a20;
+  --bg-subtle: #1b2028;
+  --fg: #e4e7ec;
+  --ink: #f3f4f6;
+  --muted: #9aa2ae;
+  --border: #262b33;
+  --rule: #343a44;
+  --code-bg: #1c2129;
+  --builder-blue: #8ea0ff;
+  --accent: var(--builder-blue);
+  --accent-hover: #aebbff;
+  --accent-soft: #1d2440;
+  --accent-ink: #0e1014;
+  --inferred: #2dd4bf;
+  --inferred-soft: #132a27;
+  --might: #fbbf24;
+  --might-soft: #2e2412;
+  --unused: #f87171;
+  --unused-soft: #2d181a;
+  --group: #34d399;
+  --group-soft: #122a21;
+  --entity-company: #8ea0ff;
+  --entity-person: #c4b5fd;
+  --entity-other: #22d3ee;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0e1014;
+    --bg: #161a20;
+    --bg-subtle: #1b2028;
+    --fg: #e4e7ec;
+    --ink: #f3f4f6;
+    --muted: #9aa2ae;
+    --border: #262b33;
+    --rule: #343a44;
+    --code-bg: #1c2129;
+    --builder-blue: #8ea0ff;
+    --accent: var(--builder-blue);
+    --accent-hover: #aebbff;
+    --accent-soft: #1d2440;
+    --accent-ink: #0e1014;
+    --inferred: #2dd4bf;
+    --inferred-soft: #132a27;
+    --might: #fbbf24;
+    --might-soft: #2e2412;
+    --unused: #f87171;
+    --unused-soft: #2d181a;
+    --group: #34d399;
+    --group-soft: #122a21;
+    --entity-company: #8ea0ff;
+    --entity-person: #c4b5fd;
+    --entity-other: #22d3ee;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--page);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header — mirrors gtme.run sticky header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--header-h);
+  background: color-mix(in srgb, var(--page) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.brand-mark {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.nav-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  padding: 3px;
+  border-radius: 9px;
+}
+.nav-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.12s, color 0.12s;
+}
+.nav-pill:hover { color: var(--ink); }
+.nav-pill.active {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.pill-count {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--code-bg);
+  color: var(--muted);
+}
+.nav-pill.active .pill-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pill-count.warn {
+  background: var(--unused-soft);
+  color: var(--unused);
+}
+
+.search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 340px;
+  margin-left: auto;
+}
+.search-input {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 6px 32px 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  pointer-events: none;
+}
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  z-index: 60;
+  display: none;
+}
+.search-dropdown.open { display: block; }
+.search-item {
+  padding: 7px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.search-item:last-child { border-bottom: 0; }
+.search-item:hover, .search-item.active { background: var(--accent-soft); }
+.search-item-meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn-icon {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-icon:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Sub-toolbar (legend + filters + trace controls) */
+.toolbar {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.toggle-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.swatch {
+  width: 16px;
+  height: 0;
+  border-top-width: 2px;
+  display: inline-block;
+}
+.swatch-declared { border-top-style: solid; border-top-color: var(--accent); }
+.swatch-inferred { border-top-style: dotted; border-top-color: var(--inferred); border-top-width: 2.5px; }
+.swatch-might { border-top-style: dashed; border-top-color: var(--might); }
+.swatch-group { border-top-style: solid; border-top-color: var(--group); }
+
+.trace-banner {
+  margin-left: auto;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+.trace-banner.active { display: inline-flex; }
+.trace-dir-btn {
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.trace-dir-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.trace-clear {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+/* Main workspace shell */
+.workspace {
+  display: flex;
+  height: calc(100vh - var(--header-h) - 43px);
+  overflow: hidden;
+}
+
+.view-pane {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+}
+.view-pane.active { display: block; }
+
+/* Bottom Drawer: High-level Pipeline Composition Map */
+.comp-drawer {
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+  box-shadow: 0 -2px 10px rgba(17, 24, 39, 0.05);
+}
+.comp-bar {
+  height: 36px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+.comp-drawer.collapsed .comp-bar {
+  border-bottom: 0;
+}
+.comp-bar:hover {
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-subtle));
+}
+.comp-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.comp-chevron {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  width: 14px;
+  text-align: center;
+  transition: transform 0.15s;
+}
+.comp-drawer.collapsed .comp-chevron {
+  transform: rotate(180deg);
+}
+.comp-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.comp-body {
+  padding: 12px 24px 14px;
+  overflow: auto;
+  max-height: 270px;
+}
+.comp-drawer.collapsed .comp-body {
+  display: none;
+}
+.comp-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.comp-svg {
+  display: block;
+  overflow: visible;
+}
+.comp-pipe-box {
+  fill: var(--bg-subtle);
+  stroke: var(--border);
+  stroke-width: 1.5;
+  cursor: pointer;
+  transition: stroke 0.12s, fill 0.12s;
+}
+.comp-pipe-box:hover, .comp-pipe-box.active {
+  stroke: var(--accent);
+  fill: var(--accent-soft);
+}
+.comp-group-pill {
+  fill: var(--group-soft);
+  stroke: var(--group);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.comp-group-pill:hover, .comp-group-pill.active {
+  stroke-width: 2.2;
+}
+.comp-bridge-pill {
+  cursor: pointer;
+}
+.comp-bridge-pill rect {
+  fill: var(--bg);
+  stroke: var(--inferred);
+  stroke-width: 1.2;
+  rx: 9;
+}
+.comp-bridge-pill:hover rect, .comp-bridge-pill.active rect {
+  fill: var(--inferred-soft);
+  stroke-width: 2;
+}
+
+/* Flow canvas */
+.flow-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.flow-scroll {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  padding: 58px 40px 72px 32px;
+}
+.flow-zoom-wrap {
+  transform-origin: top left;
+  width: max-content;
+}
+.flow-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 88px;
+  width: max-content;
+  min-width: 100%;
+}
+.flow-stage.layout-horizontal {
+  flex-direction: column;
+  gap: 54px;
+  padding-left: 16px;
+}
+#wire-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 25;
+  overflow: visible;
+}
+
+/* Pipeline column (vertical mode) */
+.pipeline-col {
+  width: 304px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  z-index: 10;
+}
+/* Pipeline row (horizontal mode) */
+.flow-stage.layout-horizontal .pipeline-col {
+  width: max-content;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 34px;
+}
+.pipeline-head {
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+  border-top: 3px solid var(--accent);
+}
+.flow-stage.layout-horizontal .pipeline-head {
+  width: 196px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  position: sticky;
+  left: 0;
+  z-index: 20;
+}
+.pipeline-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.collapse-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.collapse-btn:hover {
+  background: var(--code-bg);
+  border-color: var(--border);
+  color: var(--accent);
+}
+.step-card.card-collapsed {
+  padding: 6px 10px;
+}
+.step-card.card-collapsed .step-body {
+  display: none;
+}
+.step-mini-meta {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.step-card.card-collapsed .step-mini-meta {
+  display: inline;
+}
+.step-mini-meta.has-unused {
+  color: var(--unused);
+  font-weight: 600;
+}
+.pipeline-index {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pipeline-title {
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin: 0;
+  flex: 1;
+}
+.flow-stage.layout-horizontal .pipeline-title {
+  font-size: 15.5px;
+}
+.pipeline-meta {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* Entity leg container */
+.leg-group {
+  border-left: 3px solid var(--entity-company);
+  padding-left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+}
+.leg-group[data-entity="person"] { border-left-color: var(--entity-person); }
+.leg-group[data-entity="other"] { border-left-color: var(--entity-other); }
+
+.flow-stage.layout-horizontal .leg-group {
+  border-left: 0;
+  padding-left: 0;
+  border-top: 3px solid var(--entity-company);
+  padding-top: 6px;
+  flex-direction: column;
+  gap: 6px;
+}
+.flow-stage.layout-horizontal .leg-group[data-entity="person"] { border-top-color: var(--entity-person); }
+.flow-stage.layout-horizontal .leg-group[data-entity="other"] { border-top-color: var(--entity-other); }
+
+.leg-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.flow-stage.layout-horizontal .leg-steps {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0;
+}
+.flow-stage.layout-horizontal .step-card {
+  width: 248px;
+  flex-shrink: 0;
+}
+
+.step-connector {
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.step-connector::before {
+  content: "";
+  width: 1.5px;
+  height: 100%;
+  background: var(--rule);
+}
+.step-connector::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--rule);
+}
+.step-connector.from-filter::before {
+  background: var(--might);
+}
+.step-connector.from-filter::after {
+  border-top-color: var(--might);
+}
+
+.flow-stage.layout-horizontal .step-connector {
+  width: 22px;
+  height: 54px;
+  flex-shrink: 0;
+}
+.flow-stage.layout-horizontal .step-connector::before {
+  width: 100%;
+  height: 1.5px;
+}
+.flow-stage.layout-horizontal .step-connector::after {
+  bottom: auto;
+  right: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--rule);
+  border-right: 0;
+}
+.flow-stage.layout-horizontal .step-connector.from-filter::after {
+  border-top-color: transparent;
+  border-left-color: var(--might);
+}
+
+.leg-transition {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.leg-transition::before {
+  content: "";
+  width: 2px;
+  height: 100%;
+  background: var(--accent);
+}
+.leg-transition::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--accent);
+}
+
+.flow-stage.layout-horizontal .leg-transition {
+  width: 24px;
+  height: 82px;
+  flex-shrink: 0;
+}
+.flow-stage.layout-horizontal .leg-transition::before {
+  width: 100%;
+  height: 2px;
+}
+.flow-stage.layout-horizontal .leg-transition::after {
+  bottom: auto;
+  right: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid var(--accent);
+  border-right: 0;
+}
+
+#wire-layer path {
+  pointer-events: stroke;
+  transition: stroke-opacity 0.12s, stroke-width 0.12s;
+}
+#wire-layer path:hover {
+  stroke-opacity: 1 !important;
+  stroke-width: 3.2px !important;
+  cursor: pointer;
+}
+
+.leg-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 2px 0;
+}
+.entity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--entity-company);
+  display: inline-block;
+}
+.entity-dot.person { background: var(--entity-person); }
+.entity-dot.other { background: var(--entity-other); }
+
+/* Step card — inspired by ADR-051 & DESIGN.md */
+.step-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  position: relative;
+}
+.step-card:hover {
+  border-color: var(--accent);
+}
+.step-card.role-filter {
+  border-left: 3px solid var(--might);
+}
+.step-card.role-traverse {
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg));
+}
+.step-card.role-source {
+  border-radius: 14px;
+  border-color: var(--group);
+}
+.step-card.role-deliver {
+  border: 2px solid var(--group);
+}
+.step-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.step-card.traced-writer {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.step-card.traced-reader {
+  border-color: var(--inferred);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--inferred) 24%, transparent);
+}
+.step-card.traced-might {
+  border-color: var(--might);
+  border-style: dashed;
+}
+.step-card.dimmed {
+  opacity: 0.24;
+}
+
+.step-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  min-width: 16px;
+}
+.step-id {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-cost {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.step-cost.paid {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.step-sub {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.role-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--fg);
+}
+.role-tag.traverse { background: var(--accent-soft); color: var(--accent); }
+.role-tag.filter { background: var(--might-soft); color: var(--might); }
+.role-tag.group { background: var(--group-soft); color: var(--group); }
+
+.traverse-line {
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 6px;
+  padding: 2px 7px;
+  display: inline-block;
+}
+
+.gate-line {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.gate-pill {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--muted);
+}
+.gate-pill.trace-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.gate-pill.trace-inferred {
+  background: var(--inferred-soft);
+  color: var(--inferred);
+  font-weight: 600;
+}
+.gate-pill.trace-might {
+  background: var(--might-soft);
+  color: var(--might);
+  font-weight: 600;
+}
+
+/* Field chips inside step cards */
+.chip-list {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  transition: background 0.1s, border-color 0.1s, color 0.1s, opacity 0.15s;
+}
+.chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.chip.kind-question {
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+}
+.chip.kind-group {
+  background: var(--group-soft);
+  border-color: color-mix(in srgb, var(--group) 45%, var(--border));
+  color: var(--group);
+  font-weight: 600;
+}
+.chip.is-unused {
+  background: var(--unused-soft);
+  border-color: var(--unused);
+  border-style: dashed;
+  color: var(--unused);
+}
+.chip.is-vendor-unused {
+  opacity: 0.6;
+  font-size: 10px;
+}
+.chip.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.chip.traced-hit {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.chip.dimmed { opacity: 0.25; }
+
+.chip-expand {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px dashed var(--rule);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chip-expand:hover { color: var(--accent); border-color: var(--accent); }
+
+/* Right Inspector (collapsible drawer) */
+.inspector {
+  width: 348px;
+  flex-shrink: 0;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  z-index: 30;
+}
+.inspector.collapsed {
+  width: 36px;
+}
+.inspector-bar {
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+.inspector.collapsed .inspector-bar {
+  height: 100%;
+  padding: 12px 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  border-bottom: 0;
+  cursor: pointer;
+}
+.inspector.collapsed .inspector-bar:hover {
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-subtle));
+}
+.inspector-bar-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.inspector.collapsed .inspector-bar-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.inspector-toggle-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.inspector-toggle-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.inspector-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px 40px;
+}
+.inspector.collapsed .inspector-content {
+  display: none;
+}
+.inspector-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding-top: 8px;
+}
+.inspector h2 {
+  font-family: var(--font-head);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin: 4px 0 8px;
+  word-break: break-word;
+}
+.inspector-section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.inspector-section h3 {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  line-height: 1.35;
+}
+.badge-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.badge.declared { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.badge.inferred { background: var(--inferred-soft); color: var(--inferred); border-color: color-mix(in srgb, var(--inferred) 35%, transparent); }
+.badge.might-read { background: var(--might-soft); color: var(--might); border-color: color-mix(in srgb, var(--might) 35%, transparent); }
+.badge.unused { background: var(--unused-soft); color: var(--unused); border-color: color-mix(in srgb, var(--unused) 40%, transparent); }
+.badge.group { background: var(--group-soft); color: var(--group); border-color: color-mix(in srgb, var(--group) 40%, transparent); }
+
+.edge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.edge-item {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.edge-item:hover { border-color: var(--accent); }
+.edge-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.edge-item-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.code-block {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fg);
+  margin: 6px 0 0;
+}
+.code-block-pre {
+  white-space: pre;
+  word-break: normal;
+}
+.prose-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0 0;
+}
+
+/* Table views (Unused, Matrix, Export) */
+.page-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 28px 60px;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+.card h2 {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin: 4px 0 6px;
+}
+.card p { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.stat-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+}
+.stat-val {
+  font-family: var(--font-head);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.stat-val.warn { color: var(--unused); }
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+table.data-table th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+table.data-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+table.data-table tbody tr { cursor: pointer; }
+table.data-table tbody tr:hover { background: var(--accent-soft); }
+.mono { font-family: var(--font-mono); }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-bar input, .filter-bar select {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink);
+}
+
+@media (max-width: 1024px) {
+  .inspector { width: 310px; }
+}
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <span class="brand-mark">gtme</span>
+    <span class="brand-sub">/ field-lineage</span>
+  </div>
+
+  <nav class="nav-pills" role="tablist">
+    <button class="nav-pill active" data-view="flow">Flow <span class="pill-count" id="cnt-pipes">0</span></button>
+    <button class="nav-pill" data-view="unused">Unused <span class="pill-count warn" id="cnt-unused">0</span></button>
+    <button class="nav-pill" data-view="matrix">Fields &amp; Questions <span class="pill-count" id="cnt-nodes">0</span></button>
+    <button class="nav-pill" data-view="export">Export</button>
+  </nav>
+
+  <div class="search-wrap">
+    <input id="global-search" class="search-input" type="text" placeholder="Search field, question, step, group…" autocomplete="off" />
+    <span class="search-kbd">/</span>
+    <div id="search-dropdown" class="search-dropdown"></div>
+  </div>
+
+  <div class="header-actions">
+    <label class="btn-icon" title="Load another lineage.json file">
+      Load JSON
+      <input id="json-loader" type="file" accept=".json" style="display:none" />
+    </label>
+    <button id="theme-toggle" class="btn-icon" title="Toggle light/dark theme">Theme</button>
+  </div>
+</header>
+
+<div class="toolbar" id="flow-toolbar">
+  <div class="toolbar-group">
+    <span class="eyebrow">Edges</span>
+    <button class="toggle-chip active" data-edge-filter="declared"><span class="swatch swatch-declared"></span>declared</button>
+    <button class="toggle-chip active" data-edge-filter="inferred"><span class="swatch swatch-inferred"></span>inferred</button>
+    <button class="toggle-chip active" data-edge-filter="might-read"><span class="swatch swatch-might"></span>might-read</button>
+    <button class="toggle-chip active" data-edge-filter="groups"><span class="swatch swatch-group"></span>group handoffs</button>
+  </div>
+
+  <div class="toolbar-sep"></div>
+
+  <div class="toolbar-group">
+    <button class="toggle-chip" id="toggle-compact-cards">Compact cards</button>
+    <button class="toggle-chip" id="toggle-unused-focus">Highlight unused</button>
+    <button class="toggle-chip" id="toggle-vendor-unused">Show vendor surplus</button>
+    <button class="toggle-chip" id="toggle-all-wires">Show all field wires</button>
+  </div>
+
+  <div class="toolbar-sep"></div>
+
+  <div class="toolbar-group">
+    <span class="eyebrow">Layout</span>
+    <button class="trace-dir-btn layout-btn active" data-layout="vertical">Pillars</button>
+    <button class="trace-dir-btn layout-btn" data-layout="horizontal">Rows</button>
+  </div>
+
+  <div class="toolbar-sep"></div>
+
+  <div class="toolbar-group">
+    <span class="eyebrow">Zoom</span>
+    <button class="trace-dir-btn zoom-btn" data-zoom="0.75">75%</button>
+    <button class="trace-dir-btn zoom-btn" data-zoom="0.88">88%</button>
+    <button class="trace-dir-btn zoom-btn active" data-zoom="1">100%</button>
+  </div>
+
+  <div class="trace-banner" id="trace-banner">
+    <span>Tracing <strong id="trace-label" class="mono"></strong></span>
+    <button class="trace-dir-btn active" data-dir="direct">Direct</button>
+    <button class="trace-dir-btn" data-dir="both">↔ Transitive</button>
+    <button class="trace-dir-btn" data-dir="up">← Up</button>
+    <button class="trace-dir-btn" data-dir="down">→ Down</button>
+    <button class="trace-clear" id="trace-clear" title="Clear trace (Esc)">✕</button>
+  </div>
+</div>
+
+<main class="workspace">
+  <!-- View 1: Multi-pipeline Flow Canvas + Bottom Composition Drawer -->
+  <section class="view-pane active" id="view-flow">
+    <div class="flow-wrap">
+      <div class="flow-scroll" id="flow-scroll">
+        <div class="flow-zoom-wrap" id="flow-zoom-wrap">
+          <div class="flow-stage" id="flow-stage">
+            <svg id="wire-layer"></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="comp-drawer" id="comp-drawer">
+        <div class="comp-bar" id="comp-bar" title="Click to open or close the Pipeline Composition drawer">
+          <div class="comp-bar-left">
+            <span class="comp-chevron">▾</span>
+            <span class="eyebrow">Pipeline Composition</span>
+            <span class="comp-sub">— click a pipeline to jump, a green group for handoffs, or a teal bridge to trace shared ledger fields</span>
+          </div>
+          <div class="toolbar-group" style="font-family:var(--font-mono);font-size:11px;color:var(--muted);flex-shrink:0;">
+            <span><span class="swatch swatch-group" style="vertical-align:middle;margin-right:4px;"></span>group handoff</span>
+            <span style="margin-left:8px;"><span class="swatch swatch-inferred" style="vertical-align:middle;margin-right:4px;"></span>shared ledger fields</span>
+            <span id="comp-toggle-hint" style="margin-left:10px;color:var(--accent);">Hide</span>
+          </div>
+        </div>
+        <div class="comp-body" id="comp-body">
+          <div class="comp-svg-wrap" id="comp-svg-wrap"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- View 2: Unused Audit -->
+  <section class="view-pane" id="view-unused">
+    <div class="page-shell" id="unused-shell"></div>
+  </section>
+
+  <!-- View 3: Full Fields & Questions Matrix -->
+  <section class="view-pane" id="view-matrix">
+    <div class="page-shell" id="matrix-shell"></div>
+  </section>
+
+  <!-- View 4: Export -->
+  <section class="view-pane" id="view-export">
+    <div class="page-shell" id="export-shell"></div>
+  </section>
+
+  <!-- Collapsible Right Inspector (visible on Flow view) -->
+  <aside class="inspector" id="inspector">
+    <div class="inspector-bar" id="inspector-bar">
+      <span class="inspector-bar-label">Inspector</span>
+      <button class="inspector-toggle-btn" id="inspector-toggle-btn" title="Hide or show Inspector panel">Hide ⇥</button>
+    </div>
+    <div class="inspector-content" id="inspector-content">
+      <div class="inspector-empty">
+        <h2>Click any field, question, group, or step</h2>
+        <p>Select a field chip or <code>typesafe/ask</code> question to draw its exact upstream writers and downstream readers across pipelines and traverses.</p>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script id="lineage-data" type="application/json">__LINEAGE_JSON__</script>
+<script>
+(() => {
+  // -------------------------------------------------------------------------
+  // State & Indexes
+  // -------------------------------------------------------------------------
+  let DATA = JSON.parse(document.getElementById("lineage-data").textContent);
+  let state = {
+    view: "flow",
+    selectedType: null, // "node" | "step" | "bridge"
+    selectedId: null,
+    traceDir: "direct", // "direct" | "both" | "up" | "down"
+    filters: {
+      declared: true,
+      inferred: true,
+      "might-read": true,
+      groups: true,
+    },
+    showCompMap: true,
+    showInspector: true,
+    layout: "vertical",   // "vertical" (pillars) | "horizontal" (rows)
+    zoom: 1,
+    showVendorUnused: false,
+    showAllWires: false,
+    highlightUnused: false,
+    collapsedCards: new Set(),
+    expandedQuestions: new Set(),
+    expandedVendor: new Set(),
+  };
+
+  let idx = {};
+  const OVERWRITE_FIELDS = new Set(["typesafe.state", "typesafe.answers"]);
+
+  function rebuildIndexes() {
+    const stepById = new Map();
+    const nodeById = new Map();
+    const writersByNode = new Map();
+    const readersByNode = new Map();
+    const inputsByStep = new Map();
+    const outputsByStep = new Map();
+    const copiesFrom = new Map();
+    const copiesTo = new Map();
+
+    DATA.steps.forEach(s => {
+      stepById.set(s.id, s);
+      inputsByStep.set(s.id, []);
+      outputsByStep.set(s.id, []);
+    });
+    DATA.nodes.forEach(n => {
+      nodeById.set(n.id, n);
+      writersByNode.set(n.id, []);
+      readersByNode.set(n.id, []);
+    });
+
+    DATA.edges.forEach(e => {
+      if (e.direction === "write" || e.direction === "group_out") {
+        if (outputsByStep.has(e.source)) outputsByStep.get(e.source).push(e);
+        if (writersByNode.has(e.target)) writersByNode.get(e.target).push(e);
+      } else if (e.direction === "read" || e.direction === "group_in" || e.direction === "gate") {
+        if (inputsByStep.has(e.target)) inputsByStep.get(e.target).push(e);
+        if (readersByNode.has(e.source)) readersByNode.get(e.source).push(e);
+      } else if (e.direction === "copy") {
+        if (!copiesFrom.has(e.source)) copiesFrom.set(e.source, []);
+        copiesFrom.get(e.source).push(e);
+        if (!copiesTo.has(e.target)) copiesTo.set(e.target, []);
+        copiesTo.get(e.target).push(e);
+      }
+    });
+
+    const unusedPipelineIds = new Set((DATA.unused.pipeline_fields || []).map(x => x.id));
+    const unusedQuestionIds = new Set((DATA.unused.questions || []).map(x => x.id));
+    const unusedVendorIds = new Set((DATA.unused.vendor_fields || []).map(x => x.id));
+
+    // Precompute pipeline-to-pipeline composition bridges (shared ledger fields/questions & groups)
+    const pipeIndex = new Map();
+    DATA.pipelines.forEach((p, i) => pipeIndex.set(p.name, i));
+
+    const bridges = new Map(); // "srcPipe->dstPipe" -> { id, src, dst, fields: Set(nodeId), questions: Set(nodeId), edges: [] }
+    DATA.nodes.forEach(n => {
+      if (n.kind === "group") return;
+      const ws = writersByNode.get(n.id) || [];
+      const rs = (readersByNode.get(n.id) || []).filter(r => r.confidence !== "might-read" && r.usage !== "guard");
+      ws.forEach(w => {
+        const srcStep = stepById.get(w.source);
+        if (!srcStep) return;
+        rs.forEach(r => {
+          const dstStep = stepById.get(r.target);
+          if (!dstStep) return;
+          if (srcStep.pipeline === dstStep.pipeline) return;
+          if (r.step_order <= w.step_order) return;
+          const key = `${srcStep.pipeline}->${dstStep.pipeline}`;
+          if (!bridges.has(key)) {
+            bridges.set(key, { id: key, src: srcStep.pipeline, dst: dstStep.pipeline, fields: new Set(), questions: new Set(), edges: [] });
+          }
+          const b = bridges.get(key);
+          if (n.kind === "question") b.questions.add(n.id);
+          else b.fields.add(n.id);
+          b.edges.push({ nodeId: n.id, writerStep: w.source, readerStep: r.target, edge: r });
+        });
+      });
+    });
+
+    // Group handoffs between pipelines (plus terminal output groups)
+    const groupHandoffs = [];
+    DATA.nodes.filter(n => n.kind === "group").forEach(gn => {
+      const ws = [...new Set((writersByNode.get(gn.id) || []).map(e => stepById.get(e.source)?.pipeline).filter(Boolean))];
+      const rs = [...new Set((readersByNode.get(gn.id) || []).filter(e => e.direction === "group_in").map(e => stepById.get(e.target)?.pipeline).filter(Boolean))];
+      if (ws.length || rs.length) {
+        groupHandoffs.push({ group: gn, writers: ws, readers: rs });
+      }
+    });
+
+    idx = {
+      stepById,
+      nodeById,
+      writersByNode,
+      readersByNode,
+      inputsByStep,
+      outputsByStep,
+      copiesFrom,
+      copiesTo,
+      unusedPipelineIds,
+      unusedQuestionIds,
+      unusedVendorIds,
+      pipeIndex,
+      bridges,
+      groupHandoffs,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Render High-Level Pipeline Composition Map
+  // -------------------------------------------------------------------------
+  function renderCompositionMap() {
+    const wrap = document.getElementById("comp-svg-wrap");
+    if (!wrap) return;
+    const pipes = DATA.pipelines;
+    if (!pipes.length) { wrap.innerHTML = ""; return; }
+
+    const boxW = 200;
+    const boxH = 74;
+    const gapX = 76;
+    const padX = 16;
+    const topY = 78;  // ample room for 3 staggered ledger bridge arc tiers
+    const groupY = topY + boxH + 38; // row for group handoff pills
+    const lastRight = padX + pipes.length * boxW + (pipes.length - 1) * gapX;
+    const hasTerminalGroup = idx.groupHandoffs.some(gh => gh.writers.length && !gh.readers.length);
+    const totalW = Math.max(820, lastRight + (hasTerminalGroup ? 176 : padX));
+    const totalH = groupY + 38;
+
+    const pRect = new Map();
+    pipes.forEach((p, i) => {
+      pRect.set(p.name, { x: padX + i * (boxW + gapX), y: topY, w: boxW, h: boxH, idx: i });
+    });
+
+    const parts = [];
+    parts.push(`
+      <defs>
+        <marker id="c-arr-group" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--group)" />
+        </marker>
+        <marker id="c-arr-bridge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--inferred)" />
+        </marker>
+      </defs>
+    `);
+
+    // 1. Draw cross-pipeline shared ledger field bridges (staggered cleanly by hop span)
+    const bridgeList = [...idx.bridges.values()].sort((a, b) => {
+      const spanA = Math.abs((idx.pipeIndex.get(a.dst) || 0) - (idx.pipeIndex.get(a.src) || 0));
+      const spanB = Math.abs((idx.pipeIndex.get(b.dst) || 0) - (idx.pipeIndex.get(b.src) || 0));
+      return spanA - spanB || (idx.pipeIndex.get(a.src) || 0) - (idx.pipeIndex.get(b.src) || 0);
+    });
+
+    const tierH = { 1: 24, 2: 48, 3: 70 };
+    bridgeList.forEach((b) => {
+      const a = pRect.get(b.src);
+      const c = pRect.get(b.dst);
+      if (!a || !c) return;
+      const span = Math.abs(c.idx - a.idx);
+      const x1 = a.x + a.w * (span === 1 ? 0.78 : (span === 2 ? 0.62 : 0.45));
+      const x2 = c.x + c.w * (span === 1 ? 0.22 : (span === 2 ? 0.38 : 0.55));
+      const arcH = tierH[span] || (24 + span * 20);
+      const yCtrl = topY - arcH;
+      const d = `M ${x1} ${topY} C ${x1} ${yCtrl}, ${x2} ${yCtrl}, ${x2} ${topY}`;
+      const active = state.selectedType === "bridge" && state.selectedId === b.id;
+      const fCount = b.fields.size;
+      const qCount = b.questions.size;
+      const lbl = qCount ? `${fCount}f · ${qCount}q` : `${fCount} ${fCount === 1 ? "field" : "fields"}`;
+      // Cubic bezier apex at t=0.5 is 0.75 * arcH above topY
+      const midX = (x1 + x2) / 2;
+      const midY = topY - arcH * 0.75;
+      const pillW = Math.max(54, lbl.length * 6.5 + 14);
+
+      parts.push(`<path d="${d}" fill="none" stroke="var(--inferred)" stroke-width="${active ? 2.4 : 1.4}" stroke-dasharray="3 3" stroke-opacity="${active ? 1 : 0.72}" marker-end="url(#c-arr-bridge)" />`);
+      parts.push(`
+        <g class="comp-bridge-pill ${active ? "active" : ""}" data-comp-bridge="${esc(b.id)}">
+          <title>${esc(b.src)} → ${esc(b.dst)}: ${fCount} shared ledger fields${qCount ? `, ${qCount} questions` : ""} (click to inspect & highlight)</title>
+          <rect x="${midX - pillW / 2}" y="${midY - 9}" width="${pillW}" height="18" />
+          <text x="${midX}" y="${midY + 3.5}" text-anchor="middle" font-family="var(--font-mono)" font-size="10" font-weight="600" fill="var(--inferred)">${esc(lbl)}</text>
+        </g>
+      `);
+    });
+
+    // 2. Draw group handoffs along the lower lane
+    idx.groupHandoffs.forEach(gh => {
+      const gn = gh.group;
+      const writerRects = gh.writers.map(w => pRect.get(w)).filter(Boolean);
+      const readerRects = gh.readers.map(r => pRect.get(r)).filter(Boolean);
+      if (!writerRects.length && !readerRects.length) return;
+
+      const label = gn.name;
+      const pw = Math.max(120, label.length * 6.5 + 22);
+      const ph = 24;
+      const py = groupY;
+      let gx;
+      if (writerRects.length && readerRects.length) {
+        const w0 = writerRects[0];
+        const rLast = readerRects[readerRects.length - 1];
+        gx = (w0.x + w0.w / 2 + rLast.x + rLast.w / 2) / 2;
+      } else if (writerRects.length) {
+        const w0 = writerRects[0];
+        gx = w0.x + w0.w + pw / 2 + 18;
+      } else {
+        gx = readerRects[0].x;
+      }
+      const active = state.selectedType === "node" && state.selectedId === gn.id;
+
+      // Curves from writers -> pill
+      writerRects.forEach(wr => {
+        const sx = wr.x + wr.w * 0.5;
+        const sy = wr.y + wr.h;
+        const tx = gx - pw / 2 + 12;
+        const ty = py + ph / 2;
+        if (Math.abs(sx - gx) < pw / 2) {
+          parts.push(`<path d="M ${sx} ${sy} L ${sx} ${py}" fill="none" stroke="var(--group)" stroke-width="1.8" marker-end="url(#c-arr-group)" />`);
+        } else {
+          const midY = sy + (py - sy) * 0.55;
+          parts.push(`<path d="M ${sx} ${sy} C ${sx} ${midY}, ${tx - 24} ${ty}, ${gx - pw / 2} ${ty}" fill="none" stroke="var(--group)" stroke-width="1.8" marker-end="url(#c-arr-group)" />`);
+        }
+      });
+
+      // Curves from pill -> readers
+      readerRects.forEach(rr => {
+        const rx = rr.x + rr.w * 0.5;
+        const ry = rr.y + rr.h;
+        const sx = gx + (rx >= gx ? pw * 0.25 : -pw * 0.25);
+        const midY = py - 16;
+        parts.push(`<path d="M ${sx} ${py} C ${sx} ${midY}, ${rx} ${midY}, ${rx} ${ry + 2}" fill="none" stroke="var(--group)" stroke-width="1.8" marker-end="url(#c-arr-group)" />`);
+      });
+
+      parts.push(`
+        <g data-comp-group="${esc(gn.id)}" style="cursor:pointer;">
+          <title>Group handoff: ${esc(gn.name)} (${esc(gn.entity_type)}) — click to trace</title>
+          <rect class="comp-group-pill ${active ? "active" : ""}" x="${gx - pw / 2}" y="${py}" width="${pw}" height="${ph}" rx="12" />
+          <text x="${gx}" y="${py + 15.5}" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--group)">${esc(label)}</text>
+        </g>
+      `);
+    });
+
+    // 3. Draw pipeline boxes
+    pipes.forEach((p, i) => {
+      const r = pRect.get(p.name);
+      // Compute entity journey across legs
+      const legEntities = [];
+      let lastLeg = -1;
+      p.step_ids.forEach(sid => {
+        const st = idx.stepById.get(sid);
+        if (st && st.leg !== lastLeg) {
+          lastLeg = st.leg;
+          legEntities.push(st.entity_type);
+        }
+      });
+      const journey = legEntities.join(" → ");
+      const unusedCount = p.step_ids.reduce((acc, sid) => {
+        const outs = idx.outputsByStep.get(sid) || [];
+        return acc + outs.filter(e => idx.unusedPipelineIds.has(e.target) || idx.unusedQuestionIds.has(e.target)).length;
+      }, 0);
+
+      parts.push(`
+        <g data-comp-pipe="${esc(p.name)}">
+          <rect class="comp-pipe-box" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="11" />
+          <rect x="${r.x}" y="${r.y}" width="${r.w}" height="4" rx="2" fill="var(--accent)" />
+          <circle cx="${r.x + 18}" cy="${r.y + 24}" r="9" fill="var(--accent)" />
+          <text x="${r.x + 18}" y="${r.y + 27.5}" text-anchor="middle" font-family="var(--font-mono)" font-size="10" font-weight="700" fill="var(--accent-ink)">${i + 1}</text>
+          <text x="${r.x + 34}" y="${r.y + 28}" font-family="var(--font-head)" font-size="14" font-weight="700" fill="var(--ink)">${esc(p.name)}</text>
+          <text x="${r.x + 14}" y="${r.y + 47}" font-family="var(--font-mono)" font-size="10.5" fill="var(--accent)">${esc(journey)}</text>
+          <text x="${r.x + 14}" y="${r.y + 63}" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">${p.step_ids.length} steps${unusedCount ? ` · ${unusedCount} unused` : ""}</text>
+        </g>
+      `);
+    });
+
+    wrap.innerHTML = `<svg class="comp-svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">${parts.join("")}</svg>`;
+
+    wrap.querySelectorAll("[data-comp-pipe]").forEach(el => {
+      el.addEventListener("click", () => {
+        const col = document.querySelector(`.pipeline-col[data-pipeline="${CSS.escape(el.dataset.compPipe)}"]`);
+        if (col) col.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      });
+    });
+    wrap.querySelectorAll("[data-comp-group]").forEach(el => {
+      el.addEventListener("click", () => selectNode(el.dataset.compGroup, true));
+    });
+    wrap.querySelectorAll("[data-comp-bridge]").forEach(el => {
+      el.addEventListener("click", () => selectBridge(el.dataset.compBridge));
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Causal Trace Engine (matches lineage.py step_order & overwrite semantics)
+  // -------------------------------------------------------------------------
+  function computeTrace(kind, id, mode) {
+    // Returns { activeSteps: Set, activeNodes: Set, writerSteps: Set, readerSteps: Set, mightSteps: Set, wireEdges: Array<Edge>, stepBadges: Map<stepId, Set<string>> }
+    const activeSteps = new Set();
+    const activeNodes = new Set();
+    const writerSteps = new Set();
+    const readerSteps = new Set();
+    const mightSteps = new Set();
+    const wireEdges = [];
+    const seenEdgeKey = new Set();
+    const stepBadges = new Map();
+
+    const addBadge = (sid, text, cls) => {
+      if (!stepBadges.has(sid)) stepBadges.set(sid, []);
+      const arr = stepBadges.get(sid);
+      if (!arr.some(x => x.text === text)) arr.push({ text, cls });
+    };
+
+    const pushWire = (e) => {
+      if (e.confidence !== "declared" && e.confidence !== "inferred" && e.confidence !== "might-read") return;
+      if (!state.filters[e.confidence]) return;
+      const k = `${e.source}|${e.target}|${e.direction}|${e.confidence}`;
+      if (seenEdgeKey.has(k)) return;
+      seenEdgeKey.add(k);
+      wireEdges.push(e);
+    };
+
+    const reachingWriters = (nid, beforeOrder) => {
+      const ws = (idx.writersByNode.get(nid) || []).filter(w => beforeOrder == null || w.step_order < beforeOrder);
+      if (!ws.length) return [];
+      const n = idx.nodeById.get(nid);
+      if (n && OVERWRITE_FIELDS.has(n.name) && beforeOrder != null) {
+        return [ws.reduce((a, b) => (b.step_order > a.step_order ? b : a))];
+      }
+      return ws;
+    };
+
+    if (kind === "bridge") {
+      const b = idx.bridges.get(id);
+      if (!b) return { activeSteps, activeNodes, writerSteps, readerSteps, mightSteps, wireEdges, stepBadges };
+      b.edges.forEach(({ nodeId, writerStep, readerStep, edge }) => {
+        activeNodes.add(nodeId);
+        activeSteps.add(writerStep);
+        activeSteps.add(readerStep);
+        writerSteps.add(writerStep);
+        readerSteps.add(readerStep);
+        pushWire(edge);
+        const nm = idx.nodeById.get(nodeId)?.name || nodeId;
+        addBadge(readerStep, `reads ${nm}`, edge.confidence === "inferred" ? "trace-inferred" : "trace-badge");
+      });
+      return { activeSteps, activeNodes, writerSteps, readerSteps, mightSteps, wireEdges, stepBadges };
+    }
+
+    if (kind === "step") {
+      activeSteps.add(id);
+      const ins = idx.inputsByStep.get(id) || [];
+      const outs = idx.outputsByStep.get(id) || [];
+      const st = idx.stepById.get(id);
+
+      ins.forEach(e => {
+        if (!state.filters[e.confidence]) return;
+        activeNodes.add(e.source);
+        pushWire(e);
+        if (e.confidence === "might-read") {
+          mightSteps.add(id);
+        }
+        // Connect reaching writers of each input field
+        reachingWriters(e.source, st.order).forEach(we => {
+          activeSteps.add(we.source);
+          writerSteps.add(we.source);
+          pushWire(we);
+          addBadge(we.source, `writes ${idx.nodeById.get(e.source)?.name || ""}`, "trace-badge");
+        });
+      });
+
+      outs.forEach(e => {
+        activeNodes.add(e.target);
+        pushWire(e);
+        (idx.readersByNode.get(e.target) || []).forEach(re => {
+          if (re.step_order <= st.order) return;
+          if (!state.filters[re.confidence]) return;
+          activeSteps.add(re.target);
+          if (re.confidence === "might-read") {
+            mightSteps.add(re.target);
+            addBadge(re.target, `might-read ${idx.nodeById.get(e.target)?.name}`, "trace-might");
+          } else {
+            readerSteps.add(re.target);
+            const tag = re.usage === "reason-only" ? "reason-only" : re.confidence;
+            addBadge(re.target, `reads ${idx.nodeById.get(e.target)?.name} (${tag})`, re.confidence === "inferred" ? "trace-inferred" : "trace-badge");
+          }
+          pushWire(re);
+        });
+      });
+
+      return { activeSteps, activeNodes, writerSteps, readerSteps, mightSteps, wireEdges, stepBadges };
+    }
+
+    // kind === "node"
+    activeNodes.add(id);
+    const directWriters = idx.writersByNode.get(id) || [];
+    const directReaders = idx.readersByNode.get(id) || [];
+
+    // Direct writers
+    if (mode === "both" || mode === "up" || mode === "direct") {
+      directWriters.forEach(w => {
+        activeSteps.add(w.source);
+        writerSteps.add(w.source);
+        pushWire(w);
+        addBadge(w.source, `writes (${w.confidence})`, "trace-badge");
+      });
+    }
+
+    // Direct readers
+    if (mode === "both" || mode === "down" || mode === "direct") {
+      directReaders.forEach(r => {
+        if (!state.filters[r.confidence]) return;
+        activeSteps.add(r.target);
+        pushWire(r);
+        if (r.confidence === "might-read") {
+          mightSteps.add(r.target);
+          addBadge(r.target, r.usage === "narrowed-like" ? "might-read (narrowed LIKE)" : "might-read (LIKE)", "trace-might");
+        } else {
+          readerSteps.add(r.target);
+          const u = r.usage === "reason-only" ? "reason-only" : (r.usage === "guard" ? "copy guard" : r.confidence);
+          addBadge(r.target, `reads (${u})`, r.confidence === "inferred" ? "trace-inferred" : "trace-badge");
+        }
+      });
+    }
+
+    // Transitive upstream
+    if (mode === "both" || mode === "up") {
+      const seen = new Set([`${id}|null`]);
+      const q = [[id, null]];
+      while (q.length) {
+        const [cur, beforeOrder] = q.shift();
+        if (idx.nodeById.has(cur)) {
+          reachingWriters(cur, beforeOrder).forEach(we => {
+            activeSteps.add(we.source);
+            writerSteps.add(we.source);
+            pushWire(we);
+            const k = `${we.source}|${we.step_order}`;
+            if (!seen.has(k)) {
+              seen.add(k);
+              q.push([we.source, we.step_order]);
+            }
+          });
+        } else if (idx.stepById.has(cur)) {
+          const stOrder = idx.stepById.get(cur).order;
+          (idx.inputsByStep.get(cur) || []).forEach(re => {
+            if (re.confidence === "might-read" || re.usage === "anchor") return;
+            if (!state.filters[re.confidence]) return;
+            activeNodes.add(re.source);
+            pushWire(re);
+            const k = `${re.source}|${stOrder}`;
+            if (!seen.has(k)) {
+              seen.add(k);
+              q.push([re.source, stOrder]);
+            }
+          });
+        }
+      }
+    }
+
+    // Transitive downstream
+    if (mode === "both" || mode === "down") {
+      const minW = directWriters.length ? Math.min(...directWriters.map(w => w.step_order)) : 0;
+      const seen = new Set([id]);
+      const q = [[id, minW]];
+      while (q.length) {
+        const [cur, afterOrder] = q.shift();
+        if (idx.nodeById.has(cur)) {
+          const n = idx.nodeById.get(cur);
+          let nextOverwrite = null;
+          if (n && OVERWRITE_FIELDS.has(n.name)) {
+            const later = (idx.writersByNode.get(cur) || []).map(w => w.step_order).filter(o => o > afterOrder);
+            if (later.length) nextOverwrite = Math.min(...later);
+          }
+          (idx.readersByNode.get(cur) || []).forEach(re => {
+            if (re.step_order <= afterOrder) return;
+            if (nextOverwrite != null && re.step_order > nextOverwrite) return;
+            if (!state.filters[re.confidence]) return;
+            activeSteps.add(re.target);
+            pushWire(re);
+            if (re.confidence === "might-read") {
+              mightSteps.add(re.target);
+              return;
+            }
+            readerSteps.add(re.target);
+            if (!seen.has(re.target)) {
+              seen.add(re.target);
+              q.push([re.target, re.step_order]);
+            }
+          });
+        } else if (idx.stepById.has(cur)) {
+          const stOrder = idx.stepById.get(cur).order;
+          (idx.outputsByStep.get(cur) || []).forEach(we => {
+            activeNodes.add(we.target);
+            pushWire(we);
+            if (!seen.has(we.target)) {
+              seen.add(we.target);
+              q.push([we.target, stOrder]);
+            }
+          });
+        }
+      }
+    }
+
+    return { activeSteps, activeNodes, writerSteps, readerSteps, mightSteps, wireEdges, stepBadges };
+  }
+
+  // -------------------------------------------------------------------------
+  // Render Flow Canvas
+  // -------------------------------------------------------------------------
+  function esc(str) {
+    return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderFlow() {
+    const stage = document.getElementById("flow-stage");
+    stage.className = "flow-stage " + (state.layout === "horizontal" ? "layout-horizontal" : "layout-vertical");
+    stage.innerHTML = '<svg id="wire-layer"></svg>';
+
+    const trace = state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null;
+
+    DATA.pipelines.forEach((p, pIdx) => {
+      const col = document.createElement("div");
+      col.className = "pipeline-col";
+      col.dataset.pipeline = p.name;
+
+      // Pipeline header
+      const head = document.createElement("div");
+      head.className = "pipeline-head";
+      const entityBadges = (p.entity_types || []).map(et => {
+        const cls = et === "person" ? "person" : (et === "company" ? "" : "other");
+        return `<span><span class="entity-dot ${cls}"></span> ${esc(et)}</span>`;
+      }).join(" · ");
+      const allCollapsedInPipe = p.step_ids.every(sid => state.collapsedCards.has(sid));
+      head.innerHTML = `
+        <div class="pipeline-head-top">
+          <span class="pipeline-index">${pIdx + 1}</span>
+          <h2 class="pipeline-title">${esc(p.name)}</h2>
+          <button class="collapse-btn pipe-collapse-btn" title="${allCollapsedInPipe ? "Expand all cards in " + esc(p.name) : "Collapse all cards in " + esc(p.name)}">${allCollapsedInPipe ? "▸" : "▾"}</button>
+        </div>
+        <div class="pipeline-meta">
+          <span>${p.step_ids.length} steps</span>
+          <span>·</span>
+          <span>${entityBadges}</span>
+        </div>
+      `;
+      head.querySelector(".pipe-collapse-btn").addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (allCollapsedInPipe) {
+          p.step_ids.forEach(sid => state.collapsedCards.delete(sid));
+        } else {
+          p.step_ids.forEach(sid => state.collapsedCards.add(sid));
+        }
+        syncCompactBtn();
+        renderFlow();
+      });
+      col.appendChild(head);
+
+      // Group steps by leg
+      const legs = [];
+      p.step_ids.forEach((sid, sIdx) => {
+        const st = idx.stepById.get(sid);
+        if (!legs.length || legs[legs.length - 1].leg !== st.leg) {
+          legs.push({ leg: st.leg, entity_type: st.entity_type, steps: [] });
+        }
+        legs[legs.length - 1].steps.push({ st, num: sIdx + 1 });
+      });
+
+      legs.forEach((lg, lgIdx) => {
+        if (lgIdx > 0) {
+          const trans = document.createElement("div");
+          trans.className = "leg-transition";
+          col.appendChild(trans);
+        }
+        const lgEl = document.createElement("div");
+        lgEl.className = "leg-group";
+        const etAttr = lg.entity_type === "person" ? "person" : (lg.entity_type === "company" ? "company" : "other");
+        lgEl.dataset.entity = etAttr;
+
+        const banner = document.createElement("div");
+        banner.className = "leg-banner";
+        banner.innerHTML = `<span class="entity-dot ${etAttr === 'person' ? 'person' : (etAttr === 'other' ? 'other' : '')}"></span> leg ${lg.leg + 1} · ${esc(lg.entity_type)}`;
+        lgEl.appendChild(banner);
+
+        const stepsWrap = document.createElement("div");
+        stepsWrap.className = "leg-steps";
+
+        lg.steps.forEach(({ st, num }, idxInLeg) => {
+          if (idxInLeg > 0) {
+            const prevSt = lg.steps[idxInLeg - 1].st;
+            const conn = document.createElement("div");
+            conn.className = "step-connector" + (prevSt.role === "filter" ? " from-filter" : "");
+            stepsWrap.appendChild(conn);
+          }
+          const card = document.createElement("div");
+          card.className = `step-card role-${st.role}`;
+          card.dataset.stepId = st.id;
+
+          if (trace) {
+            if (state.selectedType === "step" && state.selectedId === st.id) {
+              card.classList.add("selected");
+            } else if (trace.activeSteps.has(st.id)) {
+              if (trace.writerSteps.has(st.id)) card.classList.add("traced-writer");
+              if (trace.readerSteps.has(st.id)) card.classList.add("traced-reader");
+              if (trace.mightSteps.has(st.id) && !trace.readerSteps.has(st.id)) card.classList.add("traced-might");
+            } else {
+              card.classList.add("dimmed");
+            }
+          } else if (state.highlightUnused) {
+            const outs = idx.outputsByStep.get(st.id) || [];
+            const hasUnused = outs.some(e => idx.unusedPipelineIds.has(e.target) || idx.unusedQuestionIds.has(e.target));
+            if (!hasUnused) card.classList.add("dimmed");
+          }
+
+          const paid = st.cost_label && st.cost_label !== "$0" && st.cost_label !== "--";
+          const roleCls = st.role === "traverse" ? "traverse" : (st.role === "filter" ? "filter" : (st.executor === "group" ? "group" : ""));
+          const badges = [];
+          if (st.cache_label) badges.push(`cache ${st.cache_label}`);
+          if (st.when) badges.push(`when ${st.when}`);
+          if (st.once) badges.push("once");
+          if (st.cross_record) badges.push("cross-record");
+          if (st.limit) badges.push(`limit ${st.limit}`);
+
+          const tBadges = trace && trace.stepBadges.get(st.id) ? trace.stepBadges.get(st.id) : [];
+
+          // Gather outputs first so collapsed summary can show counts and auto-expand on trace
+          const outs = idx.outputsByStep.get(st.id) || [];
+          const groupIn = (idx.inputsByStep.get(st.id) || []).filter(e => e.direction === "group_in");
+          const outNodes = [];
+          const seenN = new Set();
+          groupIn.forEach(e => {
+            if (!seenN.has(e.source)) { seenN.add(e.source); outNodes.push(idx.nodeById.get(e.source)); }
+          });
+          outs.forEach(e => {
+            if (!seenN.has(e.target)) { seenN.add(e.target); outNodes.push(idx.nodeById.get(e.target)); }
+          });
+
+          const fields = outNodes.filter(n => n && n.kind !== "question");
+          const questions = outNodes.filter(n => n && n.kind === "question");
+          const hasUnusedOut = outNodes.some(n => n && (idx.unusedPipelineIds.has(n.id) || idx.unusedQuestionIds.has(n.id)));
+          const autoExpandedByTrace = trace && (
+            (state.selectedType === "step" && state.selectedId === st.id) ||
+            outNodes.some(n => n && trace.activeNodes.has(n.id)) ||
+            (trace.stepBadges.get(st.id) && trace.stepBadges.get(st.id).length > 0)
+          );
+          const isCollapsed = state.collapsedCards.has(st.id) && !autoExpandedByTrace;
+          if (isCollapsed) card.classList.add("card-collapsed");
+
+          const miniParts = [];
+          if (fields.length) miniParts.push(`${fields.length}f`);
+          if (questions.length) miniParts.push(`${questions.length}q`);
+          if (hasUnusedOut) miniParts.push("unused");
+          const miniText = miniParts.join(" · ");
+
+          let html = `
+            <div class="step-top">
+              <button class="collapse-btn card-collapse-btn" title="${isCollapsed ? "Expand card" : "Collapse card"}">${isCollapsed ? "▸" : "▾"}</button>
+              <span class="step-num">${String(num).padStart(2, "0")}</span>
+              <span class="step-id" title="${esc(st.id)}">${esc(st.step_id)}</span>
+              ${miniText ? `<span class="step-mini-meta ${hasUnusedOut ? "has-unused" : ""}">${esc(miniText)}</span>` : ""}
+              <span class="step-cost ${paid ? "paid" : ""}">${esc(st.cost_label)}</span>
+            </div>
+            <div class="step-body">
+              <div class="step-sub">
+                <span class="role-tag ${roleCls}">${esc(st.executor)} · ${esc(st.role)}</span>
+                <span>${esc(st.use)}</span>
+              </div>
+          `;
+
+          if (st.role === "traverse") {
+            const rel = st.relation ? ` (${st.relation})` : "";
+            html += `<div class="traverse-line">${esc(st.from_entity_type)} → ${esc(st.entity_type)}${esc(rel)}</div>`;
+          }
+
+          if (badges.length || tBadges.length) {
+            html += `<div class="gate-line">` +
+              badges.map(b => `<span class="gate-pill">${esc(b)}</span>`).join("") +
+              tBadges.map(b => `<span class="gate-pill ${b.cls}">${esc(b.text)}</span>`).join("") +
+              `</div>`;
+          }
+          html += `</div>`;
+
+          card.innerHTML = html;
+
+          card.querySelector(".card-collapse-btn").addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (state.collapsedCards.has(st.id)) state.collapsedCards.delete(st.id);
+            else state.collapsedCards.add(st.id);
+            syncCompactBtn();
+            renderFlow();
+          });
+
+          const stepBody = card.querySelector(".step-body");
+          if (outNodes.length) {
+            const activeVendor = fields.filter(n => !idx.unusedVendorIds.has(n.id));
+            const unusedVendor = fields.filter(n => idx.unusedVendorIds.has(n.id));
+
+            const chipList = document.createElement("div");
+            chipList.className = "chip-list";
+
+            const renderChip = (n, extraClass = "") => {
+              const ch = document.createElement("span");
+              ch.className = `chip kind-${n.kind} ${extraClass}`;
+              ch.dataset.nodeId = n.id;
+              if (idx.unusedPipelineIds.has(n.id) || idx.unusedQuestionIds.has(n.id)) ch.classList.add("is-unused");
+              if (trace) {
+                if (state.selectedType === "node" && state.selectedId === n.id) ch.classList.add("selected");
+                else if (trace.activeNodes.has(n.id)) ch.classList.add("traced-hit");
+                else ch.classList.add("dimmed");
+              }
+              const prefix = n.kind === "question" ? "? " : (n.kind === "group" ? "group: " : "");
+              ch.textContent = prefix + n.name;
+              ch.title = `${n.name} (${n.kind}, ${n.entity_type})`;
+              ch.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                selectNode(n.id);
+              });
+              return ch;
+            };
+
+            activeVendor.forEach(n => chipList.appendChild(renderChip(n)));
+
+            if (unusedVendor.length) {
+              const expanded = state.showVendorUnused || state.expandedVendor.has(st.id) || (trace && unusedVendor.some(n => trace.activeNodes.has(n.id)));
+              if (expanded) {
+                unusedVendor.forEach(n => chipList.appendChild(renderChip(n, "is-vendor-unused")));
+              }
+              if (!state.showVendorUnused) {
+                const btn = document.createElement("button");
+                btn.className = "chip-expand";
+                btn.textContent = expanded ? "hide vendor surplus" : `+${unusedVendor.length} vendor surplus`;
+                btn.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  if (state.expandedVendor.has(st.id)) state.expandedVendor.delete(st.id);
+                  else state.expandedVendor.add(st.id);
+                  renderFlow();
+                });
+                chipList.appendChild(btn);
+              }
+            }
+
+            if (questions.length) {
+              const qExpanded = state.expandedQuestions.has(st.id) || (trace && questions.some(n => trace.activeNodes.has(n.id)));
+              const visibleQ = qExpanded ? questions : questions.slice(0, 6);
+              visibleQ.forEach(n => chipList.appendChild(renderChip(n)));
+              if (questions.length > 6) {
+                const btn = document.createElement("button");
+                btn.className = "chip-expand";
+                btn.textContent = qExpanded ? `collapse ${questions.length} questions` : `+${questions.length - 6} more questions (${questions.length} total)`;
+                btn.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  if (state.expandedQuestions.has(st.id)) state.expandedQuestions.delete(st.id);
+                  else state.expandedQuestions.add(st.id);
+                  renderFlow();
+                });
+                chipList.appendChild(btn);
+              }
+            }
+
+            stepBody.appendChild(chipList);
+          }
+
+          card.addEventListener("click", () => selectStep(st.id));
+          stepsWrap.appendChild(card);
+        });
+
+        lgEl.appendChild(stepsWrap);
+        col.appendChild(lgEl);
+      });
+
+      stage.appendChild(col);
+    });
+
+    requestAnimationFrame(() => drawWires(trace));
+  }
+
+  // -------------------------------------------------------------------------
+  // SVG Wire Renderer
+  // -------------------------------------------------------------------------
+  function drawWires(trace) {
+    const svg = document.getElementById("wire-layer");
+    const stage = document.getElementById("flow-stage");
+    if (!svg || !stage) return;
+
+    const stageRect = stage.getBoundingClientRect();
+    const z = state.zoom || 1;
+    svg.setAttribute("width", stage.scrollWidth);
+    svg.setAttribute("height", stage.scrollHeight);
+
+    const defs = `
+      <defs>
+        <marker id="arr-declared" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+        </marker>
+        <marker id="arr-inferred" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--inferred)" />
+        </marker>
+        <marker id="arr-might" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--might)" />
+        </marker>
+        <marker id="arr-group" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--group)" />
+        </marker>
+      </defs>
+    `;
+
+    const paths = [];
+    const getAnchor = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        left: (r.left - stageRect.left) / z,
+        right: (r.right - stageRect.left) / z,
+        top: (r.top - stageRect.top) / z,
+        bottom: (r.bottom - stageRect.top) / z,
+        cx: (r.left - stageRect.left + r.width / 2) / z,
+        cy: (r.top - stageRect.top + r.height / 2) / z,
+      };
+    };
+
+    const stepEl = (sid) => stage.querySelector(`.step-card[data-step-id="${CSS.escape(sid)}"]`);
+    const chipEl = (nid) => stage.querySelector(`.chip[data-node-id="${CSS.escape(nid)}"]`);
+
+    const isHoriz = state.layout === "horizontal";
+
+    // Precompute horizontal row bounding boxes (for clean gutter routing between rows)
+    const rowBounds = new Map();
+    if (isHoriz) {
+      stage.querySelectorAll(".pipeline-col").forEach(colEl => {
+        const r = colEl.getBoundingClientRect();
+        rowBounds.set(colEl.dataset.pipeline, {
+          top: (r.top - stageRect.top) / z,
+          bottom: (r.bottom - stageRect.top) / z,
+        });
+      });
+    }
+
+    const makeCurve = (a, b, stroke, dash, marker, opacity = 0.9, width = 2, title = "", nodeId = "", isGroup = false, laneIdx = 0, srcPipe = "", dstPipe = "", groupLabel = "") => {
+      if (!a || !b) return "";
+      let d;
+      let extraLabel = "";
+      if (isHoriz) {
+        const sameRow = srcPipe && dstPipe ? srcPipe === dstPipe : Math.abs(a.cy - b.cy) < 120;
+        if (sameRow) {
+          const adjacent = b.left > a.right && (b.left - a.right) < 70;
+          if (adjacent) {
+            d = `M ${a.right} ${a.cy} C ${a.right + 16} ${a.cy}, ${b.left - 16} ${b.cy}, ${b.left} ${b.cy}`;
+          } else {
+            const rb = rowBounds.get(srcPipe);
+            const archY = (rb ? rb.top : Math.min(a.top, b.top)) - 18 - Math.min(26, Math.abs(b.cx - a.cx) * 0.015);
+            d = `M ${a.cx} ${a.top} C ${a.cx} ${archY}, ${b.cx} ${archY}, ${b.cx} ${b.top}`;
+          }
+        } else if (isGroup) {
+          const rbSrc = rowBounds.get(srcPipe);
+          const srcIdx = idx.pipeIndex.get(srcPipe) ?? 0;
+          const dstIdx = idx.pipeIndex.get(dstPipe) ?? 0;
+          const skipsRow = Math.abs(dstIdx - srcIdx) > 1;
+          const laneY = (rbSrc ? rbSrc.bottom : a.bottom) + 22 + laneIdx * 9;
+          if (skipsRow) {
+            const leftBusX = 216 + laneIdx * 10;
+            d = `M ${a.cx} ${a.bottom} L ${a.cx} ${laneY} L ${leftBusX} ${laneY} L ${leftBusX} ${b.cy} L ${b.left} ${b.cy}`;
+          } else {
+            const entryX = Math.max(226, b.left - 18);
+            d = `M ${a.cx} ${a.bottom} L ${a.cx} ${laneY} L ${entryX} ${laneY} L ${entryX} ${b.cy} L ${b.left} ${b.cy}`;
+          }
+        } else {
+          const goDown = b.cy >= a.cy;
+          const x1 = a.cx;
+          const y1 = goDown ? a.bottom : a.top;
+          const x2 = b.cx;
+          const y2 = goDown ? b.top : b.bottom;
+          const dy = Math.max(36, Math.abs(y2 - y1) * 0.42);
+          const c1y = goDown ? y1 + dy : y1 - dy;
+          const c2y = goDown ? y2 - dy : y2 + dy;
+          d = `M ${x1} ${y1} C ${x1} ${c1y}, ${x2} ${c2y}, ${x2} ${y2}`;
+        }
+      } else {
+        const sameCol = Math.abs(a.cx - b.cx) < 180;
+        const skipsCol = Math.abs(a.cx - b.cx) > 450;
+        const r = 10;
+        if (sameCol) {
+          const x1 = a.right;
+          const y1 = a.cy;
+          const x2 = b.right;
+          const y2 = b.cy;
+          const bulge = Math.min(54, 24 + Math.abs(y2 - y1) * 0.08);
+          const mx = Math.max(x1, x2) + bulge;
+          d = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+        } else if (isGroup && skipsCol) {
+          // Rounded-corner orthogonal route over the top bus lane with a crisp group label pill
+          const x1 = a.right;
+          const y1 = a.cy;
+          const x2 = b.left;
+          const y2 = b.cy;
+          const gx = x1 + 44 + laneIdx * 12;
+          const by = -30 - laneIdx * 12;
+          const ex = x2 - 44;
+          d = `M ${x1} ${y1} L ${gx - r} ${y1} Q ${gx} ${y1} ${gx} ${y1 - r} L ${gx} ${by + r} Q ${gx} ${by} ${gx + r} ${by} L ${ex - r} ${by} Q ${ex} ${by} ${ex} ${by + r} L ${ex} ${y2 - r} Q ${ex} ${y2} ${ex + r} ${y2} L ${x2} ${y2}`;
+          if (groupLabel && opacity > 0.3) {
+            const mx = (gx + ex) / 2;
+            const pw = Math.max(90, groupLabel.length * 6.3 + 16);
+            extraLabel = `<g data-wire-node="${esc(nodeId)}" style="cursor:pointer;pointer-events:all;"><rect x="${mx - pw / 2}" y="${by - 9}" width="${pw}" height="18" rx="9" fill="var(--bg)" stroke="var(--group)" stroke-width="1.2" /><text x="${mx}" y="${by + 3.5}" text-anchor="middle" font-family="var(--font-mono)" font-size="10" font-weight="600" fill="var(--group)">${esc(groupLabel)}</text></g>`;
+          }
+        } else if (isGroup) {
+          // Rounded-corner S-route centered cleanly in the 88px gap between pillars
+          const x1 = a.right;
+          const y1 = a.cy;
+          const x2 = b.left;
+          const y2 = b.cy;
+          const mx = (x1 + x2) / 2;
+          const dy = y2 - y1;
+          const rr = Math.min(r, Math.abs(dy) / 2);
+          const sgn = dy >= 0 ? 1 : -1;
+          if (Math.abs(dy) < 4) {
+            d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          } else {
+            d = `M ${x1} ${y1} L ${mx - rr} ${y1} Q ${mx} ${y1} ${mx} ${y1 + sgn * rr} L ${mx} ${y2 - sgn * rr} Q ${mx} ${y2} ${mx + rr} ${y2} L ${x2} ${y2}`;
+          }
+        } else {
+          const goRight = b.cx > a.cx;
+          const x1 = goRight ? a.right : a.left;
+          const y1 = a.cy;
+          const x2 = goRight ? b.left : b.right;
+          const y2 = b.cy;
+          const dx = Math.max(44, Math.abs(x2 - x1) * 0.38);
+          const c1x = goRight ? x1 + dx : x1 - dx;
+          const c2x = goRight ? x2 - dx : x2 + dx;
+          d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+        }
+      }
+      const dashAttr = dash ? `stroke-dasharray="${dash}"` : "";
+      const dataAttr = nodeId ? `data-wire-node="${esc(nodeId)}"` : "";
+      const joinAttr = isGroup ? 'stroke-linejoin="round"' : "";
+      return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" ${dashAttr} ${joinAttr} stroke-opacity="${opacity}" marker-end="url(#${marker})" ${dataAttr}><title>${esc(title)}</title></path>${extraLabel}`;
+    };
+
+    // 1. Always draw cross-pipeline group handoffs if enabled
+    if (state.filters.groups) {
+      let skipLane = 0;
+      DATA.nodes.filter(n => n.kind === "group").forEach(gn => {
+        const writers = idx.writersByNode.get(gn.id) || [];
+        const readers = idx.readersByNode.get(gn.id) || [];
+        writers.forEach(w => {
+          readers.forEach(r => {
+            const a = getAnchor(stepEl(w.source));
+            const b = getAnchor(stepEl(r.target));
+            const sp = idx.stepById.get(w.source)?.pipeline || "";
+            const dp = idx.stepById.get(r.target)?.pipeline || "";
+            const dim = trace && !(trace.activeNodes.has(gn.id) || (trace.activeSteps.has(w.source) && trace.activeSteps.has(r.target)));
+            const tip = `group handoff: ${gn.name} (${w.source} → ${r.target})`;
+            const isSkip = isHoriz
+              ? Math.abs((idx.pipeIndex.get(dp) ?? 0) - (idx.pipeIndex.get(sp) ?? 0)) > 1
+              : (a && b && Math.abs(a.cx - b.cx) > 450);
+            paths.push(makeCurve(a, b, "var(--group)", "", "arr-group", dim ? 0.14 : 0.78, dim ? 1.5 : 2.2, tip, gn.id, true, isSkip ? skipLane++ : 0, sp, dp, gn.name));
+          });
+        });
+      });
+    }
+
+    // 2. Draw trace wires (or all field wires if toggled)
+    const edgesToDraw = trace
+      ? trace.wireEdges
+      : (state.showAllWires ? DATA.edges.filter(e => e.direction === "read" && state.filters[e.confidence]) : []);
+
+    const drawnPairs = new Set();
+    edgesToDraw.forEach(e => {
+      if (e.direction === "read" || e.direction === "gate") {
+        // Connect field chip (or its reaching writer step) -> reader step
+        const n = idx.nodeById.get(e.source);
+        if (!n) return;
+        const dstAnchor = getAnchor(stepEl(e.target));
+        const srcChip = chipEl(e.source);
+        const readerStep = idx.stepById.get(e.target);
+
+        let srcAnchors = [];
+        if (srcChip) {
+          const srcCard = srcChip.closest(".step-card");
+          const srcStep = srcCard ? idx.stepById.get(srcCard.dataset.stepId) : null;
+          srcAnchors = [{ id: e.source, anchor: getAnchor(srcChip), pipe: srcStep ? srcStep.pipeline : "" }];
+        } else {
+          const ws = (idx.writersByNode.get(e.source) || []).filter(w => !readerStep || w.step_order < readerStep.order);
+          srcAnchors = ws.map(w => ({ id: w.source, anchor: getAnchor(stepEl(w.source)), pipe: idx.stepById.get(w.source)?.pipeline || "" }));
+        }
+
+        const color = e.confidence === "declared" ? "var(--accent)" : (e.confidence === "inferred" ? "var(--inferred)" : "var(--might)");
+        const dash = e.confidence === "declared" ? "" : (e.confidence === "inferred" ? "2.5 3.5" : "6 4");
+        const marker = e.confidence === "declared" ? "arr-declared" : (e.confidence === "inferred" ? "arr-inferred" : "arr-might");
+        const op = trace ? (e.confidence === "might-read" ? 0.75 : 0.92) : 0.22;
+        const sw = trace ? (e.confidence === "might-read" ? 1.8 : 2.2) : 1.2;
+        const tip = `${n.name} → ${e.target} [${e.confidence}: ${e.detail}]${e.usage ? " (" + e.usage + ")" : ""}`;
+
+        srcAnchors.forEach(sa => {
+          const pk = `${sa.id}->${e.target}|${e.confidence}`;
+          if (drawnPairs.has(pk)) return;
+          drawnPairs.add(pk);
+          paths.push(makeCurve(sa.anchor, dstAnchor, color, dash, marker, op, sw, tip, n.id, false, 0, sa.pipe, readerStep ? readerStep.pipeline : ""));
+        });
+      }
+    });
+
+    svg.innerHTML = defs + paths.join("");
+    svg.querySelectorAll("[data-wire-node]").forEach(p => {
+      p.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        selectNode(p.dataset.wireNode);
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Inspector Renderer
+  // -------------------------------------------------------------------------
+  function renderInspector() {
+    const panel = document.getElementById("inspector-content");
+    const banner = document.getElementById("trace-banner");
+    const traceLabel = document.getElementById("trace-label");
+
+    if (!state.selectedId) {
+      banner.classList.remove("active");
+      panel.innerHTML = `
+        <div class="inspector-empty">
+          <h2 style="margin-top:0;">Click any field, question, group, or step</h2>
+          <p>Select a field chip or <code>typesafe/ask</code> question on the canvas to trace its causal writers and readers across pipelines and traverses.</p>
+          <p><span class="badge declared">declared</span> binding / <code>uses:</code> / <code>provides:</code><br/>
+             <span class="badge inferred">inferred</span> SQL <code>field =</code>, <code>json_extract</code>, copies<br/>
+             <span class="badge might-read">might-read</span> SQL <code>LIKE</code> wildcard scan</p>
+          <div class="inspector-section">
+            <h3>Quick checks</h3>
+            <ul class="edge-list">
+              ${["acct.data_workers", "acct.ops_buyer", "acct.new_ops_leader", "acct.thin", "jev.suggested_seat", "data_person"].map(name => {
+                const match = DATA.nodes.find(n => n.name === name);
+                if (!match) return "";
+                return `<li class="edge-item" data-jump-node="${esc(match.id)}"><div class="edge-item-head"><span>${esc(name)}</span><span class="badge">${esc(match.kind)}</span></div><div class="edge-item-sub">${esc(match.entity_type)} · click to trace</div></li>`;
+              }).join("")}
+            </ul>
+          </div>
+        </div>
+      `;
+      panel.querySelectorAll("[data-jump-node]").forEach(el => {
+        el.addEventListener("click", () => selectNode(el.dataset.jumpNode));
+      });
+      return;
+    }
+
+    banner.classList.add("active");
+
+    if (state.selectedType === "bridge") {
+      const b = idx.bridges.get(state.selectedId);
+      traceLabel.textContent = `${b.src} → ${b.dst}`;
+      const allIds = [...b.fields, ...b.questions];
+      let html = `
+        <div class="eyebrow">Cross-pipeline ledger handoff</div>
+        <h2 class="mono">${esc(b.src)} → ${esc(b.dst)}</h2>
+        <div class="meta-row">
+          <span class="badge inferred">${b.fields.size} ledger fields</span>
+          ${b.questions.size ? `<span class="badge declared">${b.questions.size} ask questions</span>` : ""}
+        </div>
+        <p class="prose-note">Fields and questions written in <code>${esc(b.src)}</code> and read later in <code>${esc(b.dst)}</code> via the shared SQLite ledger. Click any item to trace it individually.</p>
+        <div class="inspector-section"><h3>Bridged items (${allIds.length})</h3>
+          <ul class="edge-list">
+            ${allIds.map(nid => {
+              const n = idx.nodeById.get(nid);
+              const relEdges = b.edges.filter(x => x.nodeId === nid);
+              const writers = [...new Set(relEdges.map(x => x.writerStep.split("/").pop()))].join(", ");
+              const readers = [...new Set(relEdges.map(x => x.readerStep.split("/").pop()))].join(", ");
+              const disp = n.kind === "question" ? `? ${n.ask_step.split("/").pop()}.${n.name}` : n.name;
+              return `
+                <li class="edge-item" data-jump-node="${esc(nid)}">
+                  <div class="edge-item-head"><span>${esc(disp)}</span><span class="badge">${esc(n.entity_type)}</span></div>
+                  <div class="edge-item-sub">${esc(writers)} → ${esc(readers)}</div>
+                </li>
+              `;
+            }).join("")}
+          </ul>
+        </div>
+      `;
+      panel.innerHTML = html;
+      panel.querySelectorAll("[data-jump-node]").forEach(el => {
+        el.addEventListener("click", () => selectNode(el.dataset.jumpNode, true));
+      });
+      return;
+    }
+
+    if (state.selectedType === "node") {
+      const n = idx.nodeById.get(state.selectedId);
+      traceLabel.textContent = n.kind === "question" ? `${n.ask_step.split("/").pop()}.${n.name}` : n.name;
+
+      const writers = idx.writersByNode.get(n.id) || [];
+      const readers = idx.readersByNode.get(n.id) || [];
+      const exactReaders = readers.filter(r => r.confidence !== "might-read" && r.usage !== "guard");
+      const isUnused = writers.length > 0 && exactReaders.length === 0 && n.kind !== "group";
+
+      let html = `
+        <div class="eyebrow">${esc(n.kind)} · ${esc(n.entity_type)}</div>
+        <h2 class="mono">${esc(n.name)}</h2>
+        <div class="meta-row">
+          <span class="badge">${esc(n.origin_kind)}</span>
+          ${n.ask_step ? `<span class="badge declared">ask: ${esc(n.ask_step)}</span>` : ""}
+          ${n.question_type ? `<span class="badge">type: ${esc(n.question_type)}</span>` : ""}
+          ${isUnused ? `<span class="badge unused">unused downstream</span>` : ""}
+        </div>
+      `;
+
+      if (n.aliases && n.aliases.length) {
+        html += `<p class="prose-note">Copied into: <span class="mono">${esc(n.aliases.join(", "))}</span></p>`;
+      }
+      if (n.question_instructions) {
+        html += `<div class="inspector-section"><h3>Question prompt</h3><p class="prose-note">${esc(n.question_instructions)}</p></div>`;
+      }
+
+      // Written by
+      html += `<div class="inspector-section"><h3>Written by (${writers.length})</h3>`;
+      if (!writers.length) {
+        html += `<p class="prose-note">Not written in these pipelines (pre-existing / external ledger field).</p>`;
+      } else {
+        html += `<ul class="edge-list">` + writers.map(w => `
+          <li class="edge-item" data-jump-step="${esc(w.source)}">
+            <div class="edge-item-head">
+              <span>${esc(w.source)}</span>
+              <span class="badge ${esc(w.confidence)}">${esc(w.confidence)}</span>
+            </div>
+            <div class="edge-item-sub">${esc(w.detail)}</div>
+          </li>
+        `).join("") + `</ul>`;
+      }
+      html += `</div>`;
+
+      // Read by
+      html += `<div class="inspector-section"><h3>Read by (${readers.length})</h3>`;
+      if (!readers.length) {
+        html += `<p class="prose-note">No downstream step reads this ${esc(n.kind)}.</p>`;
+      } else {
+        html += `<ul class="edge-list">` + readers.map(r => `
+          <li class="edge-item" data-jump-step="${esc(r.target)}">
+            <div class="edge-item-head">
+              <span>${esc(r.target)}</span>
+              <span class="badge ${esc(r.confidence)}">${esc(r.confidence)}</span>
+            </div>
+            <div class="edge-item-sub">${esc(r.detail)}${r.usage ? ` · <strong>${esc(r.usage)}</strong>` : ""}</div>
+          </li>
+        `).join("") + `</ul>`;
+      }
+      html += `</div>`;
+
+      // CLI snippet
+      const traceArg = n.kind === "question" ? `${n.ask_step.split("/").pop()}:${n.name}` : n.name;
+      html += `
+        <div class="inspector-section">
+          <h3>CLI trace equivalent</h3>
+          <div class="code-block">gtme plan ${esc(DATA.pipelines.map(p => p.path || p.name + ".yaml").join(" "))} --trace ${esc(traceArg)}</div>
+        </div>
+      `;
+
+      panel.innerHTML = html;
+    } else {
+      const st = idx.stepById.get(state.selectedId);
+      traceLabel.textContent = st.id;
+      const ins = idx.inputsByStep.get(st.id) || [];
+      const outs = idx.outputsByStep.get(st.id) || [];
+
+      let html = `
+        <div class="eyebrow">${esc(st.pipeline)} · leg ${st.leg + 1} (${esc(st.entity_type)})</div>
+        <h2 class="mono">${esc(st.step_id)}</h2>
+        <div class="meta-row">
+          <span class="badge">${esc(st.executor)} · ${esc(st.role)}</span>
+          <span class="badge">${esc(st.use)}</span>
+          ${st.cost_label ? `<span class="badge">${esc(st.cost_label)}</span>` : ""}
+          ${st.cache_label ? `<span class="badge">cache ${esc(st.cache_label)}</span>` : ""}
+          ${st.cross_record ? `<span class="badge inferred">cross-record</span>` : ""}
+        </div>
+      `;
+      if (st.role === "traverse") {
+        html += `<div class="traverse-line">${esc(st.from_entity_type)} → ${esc(st.entity_type)}${st.relation ? ` (${esc(st.relation)})` : ""}</div>`;
+      }
+      if (st.summary) {
+        html += `<p class="prose-note">${esc(st.summary)}</p>`;
+      }
+
+      html += `<div class="inspector-section"><h3>Reads (${ins.length})</h3>`;
+      if (!ins.length) {
+        html += `<p class="prose-note">No ledger inputs.</p>`;
+      } else {
+        html += `<ul class="edge-list">` + ins.map(e => {
+          const n = idx.nodeById.get(e.source);
+          const nm = n ? (n.kind === "question" ? `? ${n.ask_step.split("/").pop()}.${n.name}` : n.name) : e.source;
+          return `
+            <li class="edge-item" data-jump-node="${esc(e.source)}">
+              <div class="edge-item-head">
+                <span>${esc(nm)}</span>
+                <span class="badge ${esc(e.confidence)}">${esc(e.confidence)}</span>
+              </div>
+              <div class="edge-item-sub">${esc(e.detail)}${e.usage ? ` · <strong>${esc(e.usage)}</strong>` : ""}</div>
+            </li>
+          `;
+        }).join("") + `</ul>`;
+      }
+      html += `</div>`;
+
+      html += `<div class="inspector-section"><h3>Writes (${outs.length})</h3>`;
+      if (!outs.length) {
+        html += `<p class="prose-note">Writes no ledger fields (filter / side-effect only).</p>`;
+      } else {
+        html += `<ul class="edge-list">` + outs.map(e => {
+          const n = idx.nodeById.get(e.target);
+          const nm = n ? (n.kind === "question" ? `? ${n.name}` : n.name) : e.target;
+          const isU = n && (idx.unusedPipelineIds.has(n.id) || idx.unusedQuestionIds.has(n.id));
+          return `
+            <li class="edge-item" data-jump-node="${esc(e.target)}">
+              <div class="edge-item-head">
+                <span>${esc(nm)}</span>
+                <span>${isU ? '<span class="badge unused">unused</span> ' : ""}<span class="badge ${esc(e.confidence)}">${esc(e.confidence)}</span></span>
+              </div>
+              <div class="edge-item-sub">${esc(e.detail)}</div>
+            </li>
+          `;
+        }).join("") + `</ul>`;
+      }
+      html += `</div>`;
+
+      if (st.query) {
+        html += `<div class="inspector-section"><h3>SQL query</h3><pre class="code-block code-block-pre">${esc(st.query.trim())}</pre></div>`;
+      }
+
+      panel.innerHTML = html;
+    }
+
+    panel.querySelectorAll("[data-jump-node]").forEach(el => {
+      el.addEventListener("click", () => selectNode(el.dataset.jumpNode, true));
+    });
+    panel.querySelectorAll("[data-jump-step]").forEach(el => {
+      el.addEventListener("click", () => selectStep(el.dataset.jumpStep, true));
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Unused View
+  // -------------------------------------------------------------------------
+  function renderUnused() {
+    const shell = document.getElementById("unused-shell");
+    const u = DATA.unused;
+    const reasonOnlyEdges = DATA.edges.filter(e => e.usage === "reason-only");
+    // Deduplicate reason-only by (source, target)
+    const reasonUnique = [];
+    const seenRO = new Set();
+    reasonOnlyEdges.forEach(e => {
+      const k = `${e.source}|${e.target}`;
+      if (!seenRO.has(k)) { seenRO.add(k); reasonUnique.push(e); }
+    });
+
+    const externalFields = DATA.nodes.filter(n => n.kind === "field" && n.origin_kind === "external");
+
+    shell.innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-card"><div class="eyebrow">Pipeline fields unused</div><div class="stat-val warn">${u.pipeline_fields.length}</div></div>
+        <div class="stat-card"><div class="eyebrow">Ask questions unused</div><div class="stat-val">${u.questions.length}</div></div>
+        <div class="stat-card"><div class="eyebrow">Reason-only reads</div><div class="stat-val">${reasonUnique.length}</div></div>
+        <div class="stat-card"><div class="eyebrow">Vendor surplus fields</div><div class="stat-val">${u.vendor_fields.length}</div></div>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">Dead outputs</div>
+        <h2>Unused pipeline-authored fields</h2>
+        <p>Fields explicitly written by these pipelines with zero downstream <code>declared</code> or <code>inferred</code> readers. Click any row to trace it on the Flow canvas.</p>
+        <table class="data-table">
+          <thead><tr><th>Field</th><th>Entity</th><th>Written by</th><th>Might-read scans (SQL LIKE)</th></tr></thead>
+          <tbody>
+            ${u.pipeline_fields.length ? u.pipeline_fields.map(item => `
+              <tr data-jump-node="${esc(item.id)}">
+                <td class="mono"><strong>${esc(item.name)}</strong></td>
+                <td class="mono">${esc(item.entity_type)}</td>
+                <td class="mono">${esc(item.written_by.join(", "))}</td>
+                <td class="mono">${item.might_read_by.length
+                  ? `<div class="badge-stack">${item.might_read_by.map(m => `<span class="badge might-read">${esc(m.step)} (${esc(m.detail)})</span>`).join("")}</div>`
+                  : '<span style="color:var(--muted)">none</span>'}</td>
+              </tr>
+            `).join("") : '<tr><td colspan="4" style="color:var(--muted)">None</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">typesafe/ask audit</div>
+        <h2>Unused questions (${u.questions.length})</h2>
+        ${u.questions.length ? `
+          <table class="data-table">
+            <thead><tr><th>Question</th><th>Ask step</th><th>Entity</th></tr></thead>
+            <tbody>
+              ${u.questions.map(q => `<tr data-jump-node="${esc(q.id)}"><td class="mono">${esc(q.name)}</td><td class="mono">${esc(q.ask_step)}</td><td class="mono">${esc(q.entity_type)}</td></tr>`).join("")}
+            </tbody>
+          </table>
+        ` : `<p>Every question asked across all <code>typesafe/ask</code> steps is read by at least one downstream step.</p>`}
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">Filter telemetry vs decisions</div>
+        <h2>Reason-only reads (${reasonUnique.length})</h2>
+        <p>Fields or questions read by a <code>sql/filter</code> solely to format its human <code>reason</code> text, never affecting <code>pass</code>.</p>
+        <table class="data-table">
+          <thead><tr><th>Field / Question</th><th>Filter step</th><th>Detail</th></tr></thead>
+          <tbody>
+            ${reasonUnique.map(e => {
+              const n = idx.nodeById.get(e.source);
+              return `<tr data-jump-node="${esc(e.source)}">
+                <td class="mono"><strong>${esc(n ? (n.kind === "question" ? `? ${n.ask_step.split("/").pop()}.${n.name}` : n.name) : e.source)}</strong></td>
+                <td class="mono">${esc(e.target)}</td>
+                <td class="mono">${esc(e.detail)}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">Pre-existing ledger assumptions</div>
+        <h2>External ledger fields read (${externalFields.length})</h2>
+        <p>Fields referenced by these pipelines that are assumed to already exist in the SQLite ledger from earlier runs.</p>
+        <table class="data-table">
+          <thead><tr><th>Field</th><th>Read by</th></tr></thead>
+          <tbody>
+            ${externalFields.map(n => {
+              const rds = [...new Set((idx.readersByNode.get(n.id) || []).map(r => r.target))];
+              return `<tr data-jump-node="${esc(n.id)}"><td class="mono"><strong>${esc(n.name)}</strong></td><td class="mono">${esc(rds.join(", "))}</td></tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">Binding payloads</div>
+        <h2>Unused vendor binding surplus fields (${u.vendor_fields.length})</h2>
+        <p>Fields declared in binding <code>provides:</code> that no step in this sequence reads.</p>
+        <table class="data-table">
+          <thead><tr><th>Field</th><th>Entity</th><th>Provided by</th></tr></thead>
+          <tbody>
+            ${u.vendor_fields.map(item => `
+              <tr data-jump-node="${esc(item.id)}">
+                <td class="mono">${esc(item.name)}</td>
+                <td class="mono">${esc(item.entity_type)}</td>
+                <td class="mono">${esc(item.written_by.join(", "))}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    shell.querySelectorAll("[data-jump-node]").forEach(el => {
+      el.addEventListener("click", () => {
+        switchView("flow");
+        selectNode(el.dataset.jumpNode, true);
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Matrix View (searchable catalog of all fields & questions)
+  // -------------------------------------------------------------------------
+  function renderMatrix() {
+    const shell = document.getElementById("matrix-shell");
+    shell.innerHTML = `
+      <div class="card">
+        <div class="eyebrow">Catalog</div>
+        <h2>All fields, questions, and groups (${DATA.nodes.length})</h2>
+        <div class="filter-bar">
+          <input id="mx-q" type="text" placeholder="Filter by name or step…" style="min-width:220px" />
+          <select id="mx-kind">
+            <option value="">All kinds</option>
+            <option value="field">Fields</option>
+            <option value="question">Questions</option>
+            <option value="group">Groups</option>
+          </select>
+          <select id="mx-origin">
+            <option value="">All origins</option>
+            <option value="pipeline">Pipeline-authored</option>
+            <option value="vendor">Vendor binding</option>
+            <option value="source">Source</option>
+            <option value="external">External ledger</option>
+            <option value="group">Group</option>
+          </select>
+          <select id="mx-status">
+            <option value="">All statuses</option>
+            <option value="used">Used</option>
+            <option value="unused">Unused</option>
+          </select>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Name</th><th>Kind</th><th>Entity</th><th>Writers</th><th>Exact readers</th><th>Status</th></tr></thead>
+          <tbody id="mx-body"></tbody>
+        </table>
+      </div>
+    `;
+
+    const drawRows = () => {
+      const q = document.getElementById("mx-q").value.trim().toLowerCase();
+      const k = document.getElementById("mx-kind").value;
+      const o = document.getElementById("mx-origin").value;
+      const st = document.getElementById("mx-status").value;
+
+      const rows = DATA.nodes.filter(n => {
+        if (k && n.kind !== k) return false;
+        if (o && n.origin_kind !== o) return false;
+        const writers = idx.writersByNode.get(n.id) || [];
+        const exactReaders = (idx.readersByNode.get(n.id) || []).filter(r => r.confidence !== "might-read" && r.usage !== "guard");
+        const isUnused = writers.length > 0 && exactReaders.length === 0 && n.kind !== "group";
+        if (st === "unused" && !isUnused) return false;
+        if (st === "used" && isUnused) return false;
+        if (q) {
+          const hay = `${n.name} ${n.ask_step} ${writers.map(w => w.source).join(" ")} ${exactReaders.map(r => r.target).join(" ")}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const body = document.getElementById("mx-body");
+      body.innerHTML = rows.map(n => {
+        const writers = [...new Set((idx.writersByNode.get(n.id) || []).map(w => w.source))];
+        const exactReaders = [...new Set((idx.readersByNode.get(n.id) || []).filter(r => r.confidence !== "might-read" && r.usage !== "guard").map(r => r.target))];
+        const isUnused = writers.length > 0 && exactReaders.length === 0 && n.kind !== "group";
+        const disp = n.kind === "question" ? `? ${n.ask_step.split("/").pop()}.${n.name}` : n.name;
+        return `
+          <tr data-jump-node="${esc(n.id)}">
+            <td class="mono"><strong>${esc(disp)}</strong></td>
+            <td class="mono">${esc(n.kind)}</td>
+            <td class="mono">${esc(n.entity_type)}</td>
+            <td class="mono">${esc(writers.join(", ") || "—")}</td>
+            <td class="mono">${esc(exactReaders.join(", ") || "—")}</td>
+            <td>${n.kind === "group" ? '<span class="badge group">group</span>' : (isUnused ? '<span class="badge unused">unused</span>' : '<span class="badge declared">used</span>')}</td>
+          </tr>
+        `;
+      }).join("");
+
+      body.querySelectorAll("[data-jump-node]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          switchView("flow");
+          selectNode(tr.dataset.jumpNode, true);
+        });
+      });
+    };
+
+    ["mx-q", "mx-kind", "mx-origin", "mx-status"].forEach(id => {
+      document.getElementById(id).addEventListener("input", drawRows);
+      document.getElementById(id).addEventListener("change", drawRows);
+    });
+    drawRows();
+  }
+
+  // -------------------------------------------------------------------------
+  // Export View
+  // -------------------------------------------------------------------------
+  function renderExport() {
+    const shell = document.getElementById("export-shell");
+    const cliFiles = DATA.pipelines.map(p => p.path).join(" \\\n  ");
+    shell.innerHTML = `
+      <div class="card">
+        <div class="eyebrow">Reproducible CLI</div>
+        <h2>Regenerate or trace from the terminal</h2>
+        <p>This webpage embeds the resolved graph JSON directly so it works offline via <code>file://</code>. You can also load any new <code>lineage.json</code> via the <strong>Load JSON</strong> button in the header.</p>
+        <pre class="code-block">python3 lineage.py \\
+  ${esc(cliFiles)} \\
+  --unused --html lineage.html --mermaid lineage.mmd --dot lineage.dot</pre>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">Graph Summary</div>
+        <h2>Pipelines &amp; edge breakdown</h2>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="eyebrow">Pipelines</div><div class="stat-val">${DATA.pipelines.length}</div></div>
+          <div class="stat-card"><div class="eyebrow">Steps</div><div class="stat-val">${DATA.steps.length}</div></div>
+          <div class="stat-card"><div class="eyebrow">Declared edges</div><div class="stat-val">${DATA.edges.filter(e => e.confidence === "declared").length}</div></div>
+          <div class="stat-card"><div class="eyebrow">Inferred edges</div><div class="stat-val">${DATA.edges.filter(e => e.confidence === "inferred").length}</div></div>
+          <div class="stat-card"><div class="eyebrow">Might-read edges</div><div class="stat-val">${DATA.edges.filter(e => e.confidence === "might-read").length}</div></div>
+        </div>
+        <button class="btn-icon" id="dl-json">Download lineage.json</button>
+      </div>
+    `;
+
+    document.getElementById("dl-json").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(DATA, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "lineage.json";
+      a.click();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Selection, Navigation, Search, Theme
+  // -------------------------------------------------------------------------
+  function setCompDrawerOpen(open) {
+    state.showCompMap = open;
+    document.getElementById("comp-drawer").classList.toggle("collapsed", !open);
+    document.getElementById("comp-toggle-hint").textContent = open ? "Hide" : "Show";
+    requestAnimationFrame(() => drawWires(state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null));
+  }
+
+  function setInspectorOpen(open) {
+    state.showInspector = open;
+    const aside = document.getElementById("inspector");
+    aside.classList.toggle("collapsed", !open);
+    document.getElementById("inspector-toggle-btn").textContent = open ? "Hide ⇥" : "⇤";
+    requestAnimationFrame(() => drawWires(state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null));
+  }
+
+  function selectNode(nid, scrollIntoView = false) {
+    state.selectedType = "node";
+    state.selectedId = nid;
+    if (!state.showInspector) setInspectorOpen(true);
+    renderCompositionMap();
+    renderFlow();
+    renderInspector();
+    if (scrollIntoView) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`.chip[data-node-id="${CSS.escape(nid)}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      });
+    }
+  }
+
+  function selectStep(sid, scrollIntoView = false) {
+    state.selectedType = "step";
+    state.selectedId = sid;
+    if (!state.showInspector) setInspectorOpen(true);
+    renderCompositionMap();
+    renderFlow();
+    renderInspector();
+    if (scrollIntoView) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`.step-card[data-step-id="${CSS.escape(sid)}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      });
+    }
+  }
+
+  function selectBridge(bid) {
+    state.selectedType = "bridge";
+    state.selectedId = bid;
+    if (!state.showInspector) setInspectorOpen(true);
+    renderCompositionMap();
+    renderFlow();
+    renderInspector();
+    const b = idx.bridges.get(bid);
+    if (b && b.edges.length) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`.step-card[data-step-id="${CSS.escape(b.edges[0].writerStep)}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      });
+    }
+  }
+
+  function clearSelection() {
+    state.selectedType = null;
+    state.selectedId = null;
+    renderCompositionMap();
+    renderFlow();
+    renderInspector();
+  }
+
+  function switchView(v) {
+    state.view = v;
+    document.querySelectorAll(".nav-pill").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+    document.querySelectorAll(".view-pane").forEach(p => p.classList.toggle("active", p.id === `view-${v}`));
+    document.getElementById("flow-toolbar").style.display = v === "flow" ? "flex" : "none";
+    document.getElementById("inspector").style.display = v === "flow" ? "flex" : "none";
+    if (v === "flow") {
+      requestAnimationFrame(() => drawWires(state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null));
+    }
+  }
+
+  function updateCounts() {
+    document.getElementById("cnt-pipes").textContent = DATA.pipelines.length;
+    document.getElementById("cnt-unused").textContent = (DATA.unused.pipeline_fields.length + DATA.unused.questions.length);
+    document.getElementById("cnt-nodes").textContent = DATA.nodes.length;
+  }
+
+  function boot() {
+    rebuildIndexes();
+    updateCounts();
+    renderCompositionMap();
+    renderFlow();
+    renderInspector();
+    renderUnused();
+    renderMatrix();
+    renderExport();
+  }
+
+  // Nav bindings
+  document.querySelectorAll(".nav-pill").forEach(b => {
+    b.addEventListener("click", () => switchView(b.dataset.view));
+  });
+
+  // Edge filter toggles
+  document.querySelectorAll("[data-edge-filter]").forEach(b => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.edgeFilter;
+      state.filters[k] = !state.filters[k];
+      b.classList.toggle("active", state.filters[k]);
+      renderFlow();
+    });
+  });
+
+  document.getElementById("comp-bar").addEventListener("click", () => {
+    setCompDrawerOpen(!state.showCompMap);
+  });
+  document.getElementById("inspector-toggle-btn").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    setInspectorOpen(!state.showInspector);
+  });
+  document.getElementById("inspector-bar").addEventListener("click", () => {
+    if (!state.showInspector) setInspectorOpen(true);
+  });
+
+  document.querySelectorAll("[data-layout]").forEach(b => {
+    b.addEventListener("click", () => {
+      state.layout = b.dataset.layout;
+      document.querySelectorAll("[data-layout]").forEach(x => x.classList.toggle("active", x.dataset.layout === state.layout));
+      renderFlow();
+    });
+  });
+
+  document.querySelectorAll("[data-zoom]").forEach(b => {
+    b.addEventListener("click", () => {
+      state.zoom = parseFloat(b.dataset.zoom);
+      document.querySelectorAll("[data-zoom]").forEach(x => x.classList.toggle("active", parseFloat(x.dataset.zoom) === state.zoom));
+      document.getElementById("flow-zoom-wrap").style.transform = `scale(${state.zoom})`;
+      requestAnimationFrame(() => drawWires(state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null));
+    });
+  });
+
+  function syncCompactBtn() {
+    const allCollapsed = DATA.steps.length > 0 && DATA.steps.every(s => state.collapsedCards.has(s.id));
+    document.getElementById("toggle-compact-cards").classList.toggle("active", allCollapsed);
+  }
+
+  document.getElementById("toggle-compact-cards").addEventListener("click", () => {
+    const allCollapsed = DATA.steps.length > 0 && DATA.steps.every(s => state.collapsedCards.has(s.id));
+    if (allCollapsed) {
+      state.collapsedCards.clear();
+    } else {
+      DATA.steps.forEach(s => state.collapsedCards.add(s.id));
+    }
+    syncCompactBtn();
+    renderFlow();
+  });
+
+  document.getElementById("toggle-unused-focus").addEventListener("click", (ev) => {
+    state.highlightUnused = !state.highlightUnused;
+    ev.currentTarget.classList.toggle("active", state.highlightUnused);
+    if (state.highlightUnused) clearSelection();
+    else renderFlow();
+  });
+
+  document.getElementById("toggle-vendor-unused").addEventListener("click", (ev) => {
+    state.showVendorUnused = !state.showVendorUnused;
+    ev.currentTarget.classList.toggle("active", state.showVendorUnused);
+    renderFlow();
+  });
+
+  document.getElementById("toggle-all-wires").addEventListener("click", (ev) => {
+    state.showAllWires = !state.showAllWires;
+    ev.currentTarget.classList.toggle("active", state.showAllWires);
+    renderFlow();
+  });
+
+  document.querySelectorAll("[data-dir]").forEach(b => {
+    b.addEventListener("click", () => {
+      state.traceDir = b.dataset.dir;
+      document.querySelectorAll("[data-dir]").forEach(x => x.classList.toggle("active", x.dataset.dir === state.traceDir));
+      renderFlow();
+    });
+  });
+
+  document.getElementById("trace-clear").addEventListener("click", clearSelection);
+
+  // Global search
+  const searchInput = document.getElementById("global-search");
+  const searchDrop = document.getElementById("search-dropdown");
+
+  function renderSearch(q) {
+    const term = q.trim().toLowerCase();
+    if (!term) { searchDrop.classList.remove("open"); return; }
+    const hits = [];
+    DATA.nodes.forEach(n => {
+      const disp = n.kind === "question" ? `${n.ask_step.split("/").pop()}.${n.name}` : n.name;
+      if (disp.toLowerCase().includes(term) || n.name.toLowerCase().includes(term)) {
+        hits.push({ type: "node", id: n.id, label: disp, meta: `${n.kind} · ${n.entity_type}` });
+      }
+    });
+    DATA.steps.forEach(s => {
+      if (s.id.toLowerCase().includes(term) || s.use.toLowerCase().includes(term)) {
+        hits.push({ type: "step", id: s.id, label: s.id, meta: `step · ${s.use}` });
+      }
+    });
+    if (!hits.length) {
+      searchDrop.innerHTML = `<div class="search-item"><span style="color:var(--muted)">No matches</span></div>`;
+    } else {
+      searchDrop.innerHTML = hits.slice(0, 20).map(h => `
+        <div class="search-item" data-type="${h.type}" data-id="${esc(h.id)}">
+          <span>${esc(h.label)}</span>
+          <span class="search-item-meta">${esc(h.meta)}</span>
+        </div>
+      `).join("");
+      searchDrop.querySelectorAll(".search-item[data-id]").forEach(el => {
+        el.addEventListener("click", () => {
+          searchDrop.classList.remove("open");
+          searchInput.value = "";
+          switchView("flow");
+          if (el.dataset.type === "node") selectNode(el.dataset.id, true);
+          else selectStep(el.dataset.id, true);
+        });
+      });
+    }
+    searchDrop.classList.add("open");
+  }
+
+  searchInput.addEventListener("input", () => renderSearch(searchInput.value));
+  searchInput.addEventListener("focus", () => { if (searchInput.value) renderSearch(searchInput.value); });
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest(".search-wrap")) searchDrop.classList.remove("open");
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "/" && document.activeElement.tagName !== "INPUT") {
+      ev.preventDefault();
+      searchInput.focus();
+    } else if (ev.key === "Escape") {
+      searchDrop.classList.remove("open");
+      if (document.activeElement === searchInput) searchInput.blur();
+      else clearSelection();
+    }
+  });
+
+  // Theme toggle
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = cur ? (cur === "dark" ? "light" : "dark") : (prefersDark ? "light" : "dark");
+    document.documentElement.setAttribute("data-theme", next);
+  });
+
+  // Load external JSON
+  document.getElementById("json-loader").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        DATA = JSON.parse(reader.result);
+        state.selectedId = null;
+        state.selectedType = null;
+        boot();
+      } catch (err) {
+        alert("Failed to parse lineage JSON: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Redraw wires on resize
+  window.addEventListener("resize", () => {
+    if (state.view === "flow") {
+      drawWires(state.selectedId ? computeTrace(state.selectedType, state.selectedId, state.traceDir) : null);
+    }
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

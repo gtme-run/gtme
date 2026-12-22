@@ -266,10 +266,11 @@ func (s *Step) ValidateProvides(fields map[string]any) error {
 // ledger and plan-time EXPLAIN resolve against (SPEC §7, ADR-037). Ledger
 // may be nil, in which case a step needing it is a plan problem.
 type Scope struct {
-	Ctx        context.Context
-	Pipeline   string
-	EntityType string
-	Ledger     *ledger.Ledger
+	Ctx           context.Context
+	Pipeline      string
+	EntityType    string
+	Ledger        *ledger.Ledger
+	PlannedGroups map[string]string
 }
 
 // SQLTransformID and SQLFilterID are the runner-owned SQL steps (SPEC §10a).
@@ -399,6 +400,13 @@ func (e *Errors) ExitCode() int {
 // values from the ledger, SQL at plan). ctx and l may be nil for a pipeline
 // that needs neither.
 func Build(ctx context.Context, p *pipeline.Pipeline, l *ledger.Ledger) (*Plan, error) {
+	return BuildWithGroups(ctx, p, l, nil)
+}
+
+// BuildWithGroups resolves and validates a pipeline with an optional overlay
+// of groups (name → entity_type) produced by earlier pipelines in a composed
+// multi-pipeline plan (`gtme plan p1.yaml p2.yaml ...`).
+func BuildWithGroups(ctx context.Context, p *pipeline.Pipeline, l *ledger.Ledger, plannedGroups map[string]string) (*Plan, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -411,7 +419,7 @@ func Build(ctx context.Context, p *pipeline.Pipeline, l *ledger.Ledger) (*Plan, 
 
 	available := map[string]bool{}
 	steps := p.AllSteps()
-	scope := Scope{Ctx: ctx, Pipeline: p.Name, Ledger: l}
+	scope := Scope{Ctx: ctx, Pipeline: p.Name, Ledger: l, PlannedGroups: plannedGroups}
 	reg, err := registry.Load()
 	if err != nil {
 		return nil, &Errors{Problems: []Problem{{Kind: KindAdapter, Msg: err.Error()}}}
@@ -958,9 +966,13 @@ func ResolveStep(s pipeline.Step, isSource bool, scope Scope) (Step, []Problem) 
 		ps.Role = adapters.RoleSource
 		ps.Wildcard = true
 		// The pipeline takes the group's type (SPEC §9, ADR-054), so every
-		// later step's names validate against it. A group with no type —
-		// created before ADR-054 — leaves the plan entity-blind, said so.
-		if scope.Ledger != nil {
+		// later step's names validate against it. In a composed multi-pipeline
+		// plan, an upstream pipeline's planned group supplies the type even
+		// before that pipeline has run. A group with no type — created before
+		// ADR-054 — leaves the plan entity-blind, said so.
+		if t, ok := scope.PlannedGroups[ps.SourceGroup]; ok && t != "" {
+			ps.EntityType = t
+		} else if scope.Ledger != nil {
 			if g, err := scope.Ledger.GetGroup(scope.Ctx, ps.SourceGroup); err == nil {
 				ps.EntityType = g.EntityType
 				if g.EntityType == "" {
@@ -1609,8 +1621,18 @@ func (p *Plan) ReferencedGroups() []string {
 // read-only, zero network calls, zero spend (SPEC §7). A missing group is a
 // contract error naming the fix.
 func (p *Plan) CheckGroups(ctx context.Context, l *ledger.Ledger) error {
+	return p.CheckGroupsWith(ctx, l, nil)
+}
+
+// CheckGroupsWith resolves the plan's group references against the ledger plus
+// an optional overlay of groups produced by earlier pipelines in the same
+// multi-pipeline `gtme plan` invocation.
+func (p *Plan) CheckGroupsWith(ctx context.Context, l *ledger.Ledger, plannedGroups map[string]string) error {
 	var problems []Problem
 	for _, name := range p.ReferencedGroups() {
+		if _, planned := plannedGroups[name]; planned {
+			continue
+		}
 		if _, err := l.GetGroup(ctx, name); err != nil {
 			if errors.Is(err, ledger.ErrNotFound) {
 				problems = append(problems, Problem{Kind: KindContract,
@@ -1625,6 +1647,14 @@ func (p *Plan) CheckGroups(ctx context.Context, l *ledger.Ledger) error {
 	// people fails naming the group, its type, and the pipeline's type. A
 	// group created on demand takes the type at run time.
 	check := func(step, name, entityType string) error {
+		if pt, ok := plannedGroups[name]; ok {
+			if pt != "" && entityType != "" && pt != entityType {
+				problems = append(problems, Problem{Step: step, Kind: KindContract,
+					Msg: fmt.Sprintf("group %q holds %s records, but this pipeline would add %s records to it — end in a group of the pipeline's type, or traverse to %s first",
+						name, pt, entityType, entityType)})
+			}
+			return nil
+		}
 		g, err := l.GetGroup(ctx, name)
 		if errors.Is(err, ledger.ErrNotFound) {
 			return nil
@@ -1657,12 +1687,29 @@ func (p *Plan) CheckGroups(ctx context.Context, l *ledger.Ledger) error {
 	// A `once:` source's eligible count is a plan-time fact (ADR-052 (6)).
 	for i := range p.Steps {
 		if s := &p.Steps[i]; s.IsGroupSource && s.Once {
-			if err := p.countOnce(ctx, l, s); err != nil {
-				return err
+			if _, err := l.GetGroup(ctx, s.SourceGroup); err == nil {
+				if err := p.countOnce(ctx, l, s); err != nil {
+					return err
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// OutputGroups returns the groups (name → entity_type) this plan writes to via
+// its terminus `group:` or `group/deliver` steps.
+func (p *Plan) OutputGroups() map[string]string {
+	out := map[string]string{}
+	if name := strings.TrimSpace(p.Pipeline.Group); name != "" {
+		out[name] = p.FinalType
+	}
+	for i := range p.Steps {
+		if st := &p.Steps[i]; st.IsGroupDeliver && st.TargetGroup != "" {
+			out[st.TargetGroup] = st.EntityType
+		}
+	}
+	return out
 }
 
 // PrevState is the run_records state a record must be in to be eligible for
