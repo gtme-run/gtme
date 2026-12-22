@@ -50,6 +50,11 @@ type Step struct {
 	ProvidesSchema json.RawMessage
 	Provides       []string
 	Wildcard       bool
+	// As is the step's validated rename (SPEC §7/§9, ADR-070): adapter's
+	// field → the field stored. Provides above already carries the new
+	// names; ProvidesSchema keeps the adapter's, which its output is
+	// validated under before RenameOutput.
+	As map[string]string
 	// AIProvides is an AI step's derived provides schema (SPEC §7, ADR-033):
 	// the step-level provides: declaration with names namespaced by pipeline
 	// (unless already namespaced), in declaration order under required. Nil
@@ -506,7 +511,9 @@ func Build(ctx context.Context, p *pipeline.Pipeline, l *ledger.Ledger) (*Plan, 
 			if len(missing) > 0 && !plan.Wildcard && !unknownUpstream {
 				msg := fmt.Sprintf("needs %s, which no earlier step provides (available: %s)",
 					strings.Join(missing, ", "), describe(available))
-				if hint := providerHint(missing); hint != "" {
+				if hint := renamedHint(missing, plan.Steps); hint != "" {
+					msg += "; " + hint
+				} else if hint := providerHint(missing); hint != "" {
 					msg += "; " + hint
 				}
 				problems = append(problems, Problem{Step: s.ID, Kind: KindContract, Msg: msg})
@@ -773,6 +780,12 @@ func ResolveStep(s pipeline.Step, isSource bool, scope Scope) (Step, []Problem) 
 			problems = append(problems, Problem{Step: s.ID, Kind: KindConfig,
 				Msg: fmt.Sprintf("of: is only valid on compose and review steps of a participant adapter (%s has role %q)", ps.Use, ps.Role)})
 		}
+	}
+
+	// as: (SPEC §9, ADR-070) on the source or a runner-owned step is refused
+	// before any adapter is resolved; the rest wait for their role.
+	if len(s.As) > 0 && (isSource || RunnerOwnedID(s.Use)) {
+		problems = append(problems, Problem{Step: s.ID, Kind: KindConfig, Msg: refuseAs(s.Use, "traverse", isSource, false)})
 	}
 
 	// group/deliver (SPEC §8, ADR-032) resolves no adapter: the handoff to
@@ -1414,6 +1427,20 @@ func ResolveStep(s pipeline.Step, isSource bool, scope Scope) (Step, []Problem) 
 	}
 	ps.Provides = schemaProperties(ps.ProvidesSchema)
 	ps.Wildcard = adapters.Wildcard(ps.ProvidesSchema)
+	// as: (SPEC §7/§9, ADR-070) puts the step's own names in the effective
+	// provides, so everything after this step reads those.
+	if len(s.As) > 0 && !isSource {
+		if msg := refuseAs(s.Use, ps.Role, false, resolved.DynamicProvides()); msg != "" {
+			problems = append(problems, Problem{Step: s.ID, Kind: KindConfig, Msg: msg})
+		} else if msgs := checkAs(s.ID, s.Use, s.As, ps.Provides); len(msgs) > 0 {
+			for _, msg := range msgs {
+				problems = append(problems, Problem{Step: s.ID, Kind: KindContract, Msg: msg})
+			}
+		} else {
+			ps.As = s.As
+			ps.Provides = mappedProvides(ps.Provides, s.As)
+		}
+	}
 	// The adapter–type contract for a traverse (SPEC §4a, ADR-054): the
 	// types resolve, provides is canonical for the output type, and every
 	// emitted child can be keyed. A source's contract is judged in Build.

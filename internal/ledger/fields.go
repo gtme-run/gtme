@@ -97,6 +97,22 @@ func (l *Ledger) WriteFieldMapAbout(ctx context.Context, identityID, source stri
 	return l.WriteFields(ctx, identityID, source, prov, writes)
 }
 
+// claimDetail is what a `claimed` event's detail carries.
+type claimDetail struct {
+	As map[string]string `json:"as"`
+}
+
+// LogClaim appends the `claimed` event a step writes before it dispatches a
+// record. A step with `as:` records the map (ADR-070), which is how
+// LastAnswerBySource later tells its answers from the adapter's others; one
+// without writes the event it always has, with no detail.
+func (l *Ledger) LogClaim(ctx context.Context, prov Provenance, identityID string, as map[string]string) error {
+	if len(as) == 0 {
+		return l.LogStepEvent(ctx, prov, identityID, "claimed", nil)
+	}
+	return l.LogStepEvent(ctx, prov, identityID, "claimed", claimDetail{As: as})
+}
+
 // LogStepEvent appends a step event (claimed|done|failed|skipped_cache|...).
 // identityID may be empty for step-level events; detail may be empty.
 func (l *Ledger) LogStepEvent(ctx context.Context, prov Provenance, identityID, event string, detail any) error {

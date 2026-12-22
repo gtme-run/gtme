@@ -935,8 +935,9 @@ func (r *runner) cacheSkip(ctx context.Context, st *planner.Step, it *item) (boo
 		// A provides schema may declare optional fields the adapter did not return,
 		// so "all fields present" is too strict on its own. Falling back to
 		// provenance answers the question the cache actually exists to answer: have
-		// we already paid this adapter for this record, recently?
-		last, ok, err := r.l.LastWriteBySource(ctx, it.identityID, st.Manifest.Source())
+		// we already paid this adapter for this record, recently? Only an answer
+		// given under the same as: is this step's (ADR-070).
+		last, ok, err := r.l.LastAnswerBySource(ctx, it.identityID, st.Manifest.Source(), st.As)
 		if err != nil {
 			return false, err
 		}
@@ -1103,7 +1104,7 @@ func (r *runner) processChunk(ctx context.Context, st *planner.Step, items []*it
 	msgs := make([]protocol.Message, 0, len(items)+2)
 	msgs = append(msgs, r.openMessage(st, items))
 	for _, it := range items {
-		if err := r.l.LogStepEvent(ctx, r.prov(st.ID), it.identityID, "claimed", nil); err != nil {
+		if err := r.l.LogClaim(ctx, r.prov(st.ID), it.identityID, st.As); err != nil {
 			return err
 		}
 		// A deliver's send may leave the moment the session opens, so the
@@ -1444,6 +1445,13 @@ func (r *runner) applyRecord(ctx context.Context, st *planner.Step, byKey map[st
 	// continues. Canonical fields are additionally held to the registry's
 	// type, domain and normalized form (SPEC §4a, enforcement layer 2).
 	if err := st.ValidateProvides(m.Fields); err != nil {
+		return r.failItem(ctx, st, it, err.Error())
+	}
+	// as: (SPEC §7, ADR-070): checked under the adapter's names, stored under
+	// the step's. Everything below — the ledger write, identity keys,
+	// references, what passes downstream — sees only the new names.
+	var err error
+	if m.Fields, m.Confidence, err = st.RenameOutput(m.Fields, m.Confidence); err != nil {
 		return r.failItem(ctx, st, it, err.Error())
 	}
 	if err := r.checkRegistry(it.key.EntityType, m.Fields); err != nil {

@@ -41,6 +41,9 @@ func TestHelpAgentSurface(t *testing.T) {
 	contains(t, res.stdout, "sql/filter", "help --agent sql_steps")
 	contains(t, res.stdout, "sql/transform", "help --agent sql_steps")
 
+	// as: is a step key no adapter's manifest mentions (ADR-070).
+	contains(t, res.stdout, "as: {vendor.field: mine.field}", "help --agent as:")
+
 	if len(doc.Examples) != 5 {
 		t.Errorf("examples = %d, want exactly 5", len(doc.Examples))
 	}

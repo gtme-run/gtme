@@ -18,7 +18,7 @@ links:
     description: "Defines freeze"
   - to: /concepts/canonical-fields
     type: relates-to
-    description: "Defines canonical field and field registry"
+    description: "Defines canonical field, field registry, and namespaced field"
   - to: /concepts/gate-ladder
     type: relates-to
     description: "Defines plan"
@@ -42,7 +42,7 @@ links:
     description: "Defines delivery, idempotency, receipt, and run"
   - to: /concepts/steps-and-roles
     type: relates-to
-    description: "Defines compose, deliver, filter, referent, review, role, and verdict"
+    description: "Defines compose, deliver, enrich, filter, referent, review, role, verdict, and verify"
   - to: /concepts/types-and-traverse
     type: relates-to
     description: "Defines traverse and type"
@@ -99,6 +99,7 @@ The only pipeline authoring surface in v0 (SPEC.md §9, ADR-005). Validate the Y
 | `provides.FIELD.type` | one of `string`, `integer`, `number`, `boolean`, `array` | no | — |
 | `provides.FIELD.enum` | array of string | no | — |
 | `provides.FIELD.canonical` | boolean | no | SPEC.md §7: the declared name IS a canonical field of the pipeline's entity type; the output lands there, global rather than per-campaign. |
+| `as` | map of string matching `^[^.]+\..+$` | no | ADR-070: names what this step writes instead of its adapter's output names — a map of vendor-namespaced field the adapter provides → vendor-namespaced field stored. Valid only on an enrich or verify step whose adapter declares static provides; never to or from a canonical name. The planner rejects a key the adapter does not provide and a value that is another output of the step, and the cache check reads the new names (SPEC.md §7). |
 | `limit` | integer | no | ADR-032: on a group source, at most N current members, oldest-added first. ADR-054: on a traverse step, the engine-owned cap on children per parent, as on a source binding. Valid nowhere else. |
 | `once` | boolean | no | ADR-052: group source only — select only members this pipeline has not already finished (completed the final step, or stopped by a filter verdict); failed and pending records stay eligible. Oldest-added first within limit. Never mutates the group; a dry or simulated run finishes nothing. |
 | `respend` | boolean | no | ADR-038: declares that re-running the pipeline MAY pay for this step's records again — silences the plan's respend warning (SPEC.md §7). Not valid on the source. |

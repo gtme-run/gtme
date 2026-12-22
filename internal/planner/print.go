@@ -110,7 +110,7 @@ func Print(w io.Writer, p *Plan) {
 				fmt.Fprintf(w, "     requires:  any of %s\n", strings.Join(parts, " | "))
 			}
 		}
-		provides := list(s.Provides)
+		provides := list(s.providesLabels())
 		if s.Wildcard {
 			if len(s.Provides) == 0 {
 				provides = "(any field the adapter emits)"

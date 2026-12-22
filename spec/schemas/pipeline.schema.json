@@ -282,6 +282,17 @@
             }
           ]
         },
+        "as": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[^.]+\\..+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^.]+\\..+$"
+          },
+          "description": "ADR-070: names what this step writes instead of its adapter's output names — a map of vendor-namespaced field the adapter provides → vendor-namespaced field stored. Valid only on an enrich or verify step whose adapter declares static provides; never to or from a canonical name. The planner rejects a key the adapter does not provide and a value that is another output of the step, and the cache check reads the new names (SPEC.md §7)."
+        },
         "limit": {
           "type": "integer",
           "minimum": 1,

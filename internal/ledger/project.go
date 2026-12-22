@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -163,27 +165,78 @@ func (l *Ledger) Project(ctx context.Context, identityID string, p Projection) (
 	return out, nil
 }
 
-// LastWriteBySource reports when a given adapter last wrote anything about an
-// identity. This is how the runner asks "have I already paid this provider for
-// this record?", which is a sharper question than "are all its fields present"
-// when a provides schema has optional properties.
-func (l *Ledger) LastWriteBySource(ctx context.Context, identityID, source string) (time.Time, bool, error) {
-	// max() over no rows is NULL, which is the "never written" case.
-	var createdAt sql.NullString
-	err := l.db.QueryRowContext(ctx,
-		`SELECT max(created_at) FROM field_values WHERE identity_id = ? AND source = ?`,
-		identityID, source).Scan(&createdAt)
-	if err != nil && err != sql.ErrNoRows {
-		return time.Time{}, false, fmt.Errorf("ledger: reading last write: %w", err)
+// LastAnswerBySource reports when an adapter last wrote anything about an
+// identity at a step with this `as:` (SPEC §7, ADR-070); nil or empty is a
+// step without one. This is how the runner asks "have I already paid this
+// provider for this answer?", which is a sharper question than "are all its
+// fields present" when a provides schema has optional properties.
+func (l *Ledger) LastAnswerBySource(ctx context.Context, identityID, source string, as map[string]string) (time.Time, bool, error) {
+	type write struct {
+		id, createdAt string
+		runID         sql.NullString
 	}
-	if !createdAt.Valid || createdAt.String == "" {
-		return time.Time{}, false, nil
-	}
-	t, err := ParseTime(createdAt.String)
+	// Collected before the claims are read: the ledger is one connection.
+	var writes []write
+	rows, err := l.db.QueryContext(ctx,
+		`SELECT id, run_id, created_at FROM field_values WHERE identity_id = ? AND source = ? ORDER BY created_at DESC, id DESC`,
+		identityID, source)
 	if err != nil {
-		return time.Time{}, false, err
+		return time.Time{}, false, fmt.Errorf("ledger: reading last answer: %w", err)
 	}
-	return t, true, nil
+	defer rows.Close()
+	for rows.Next() {
+		var w write
+		if err := rows.Scan(&w.id, &w.runID, &w.createdAt); err != nil {
+			return time.Time{}, false, fmt.Errorf("ledger: reading last answer: %w", err)
+		}
+		writes = append(writes, w)
+	}
+	if err := rows.Err(); err != nil {
+		return time.Time{}, false, fmt.Errorf("ledger: reading last answer: %w", err)
+	}
+
+	for _, w := range writes {
+		wroteAs, err := l.claimedAs(ctx, w.runID.String, identityID, w.id)
+		if err != nil {
+			return time.Time{}, false, err
+		}
+		if !maps.Equal(wroteAs, as) {
+			continue
+		}
+		t, err := ParseTime(w.createdAt)
+		return t, err == nil, err
+	}
+	return time.Time{}, false, nil
+}
+
+// claimedAs is the `as:` of the step that wrote a value. field_values names
+// the run and not the step, but a run's steps are strictly ordered and each
+// claims a record before its session opens, so the writer is the last step
+// to claim the record before the value. No claim, or one with no map (every
+// claim written before ADR-070), is a step without `as:`. The claim sits just
+// before the value, so this walks step_events back from it along the primary
+// key; `+run_id` keeps SQLite off the run index, which would read and sort
+// every event of the run for each record.
+func (l *Ledger) claimedAs(ctx context.Context, runID, identityID, valueID string) (map[string]string, error) {
+	if runID == "" {
+		return nil, nil
+	}
+	var detail sql.NullString
+	err := l.db.QueryRowContext(ctx,
+		`SELECT detail FROM step_events
+		 WHERE id < ? AND id > ? AND +run_id = ? AND identity_id = ? AND event = 'claimed'
+		 ORDER BY id DESC LIMIT 1`, valueID, runID, runID, identityID).Scan(&detail)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && detail.String == "") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ledger: reading the claim behind a value: %w", err)
+	}
+	var claim claimDetail
+	if err := json.Unmarshal([]byte(detail.String), &claim); err != nil {
+		return nil, fmt.Errorf("ledger: reading the claim behind a value: %w", err)
+	}
+	return claim.As, nil
 }
 
 func placeholders(n int) string {

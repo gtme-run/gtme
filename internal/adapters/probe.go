@@ -28,6 +28,17 @@ func (r *Resolved) ProbeSchema(config map[string]any) (json.RawMessage, error) {
 	return prober.ProbeSchema(config)
 }
 
+// DynamicProvides reports an adapter whose output names come from the step's
+// config rather than its manifest (SPEC §7), whether or not this config
+// names any yet.
+func (r *Resolved) DynamicProvides() bool {
+	if r.External || r.newFunc == nil {
+		return false
+	}
+	_, ok := r.newFunc().(SchemaProber)
+	return ok
+}
+
 // EntityType returns the config-specific entity type, falling back to the
 // manifest's.
 func (r *Resolved) EntityType(config map[string]any) string {
