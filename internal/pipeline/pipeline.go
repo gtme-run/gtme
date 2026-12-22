@@ -68,6 +68,11 @@ type Step struct {
 	// AI-backed filter/compose steps; the planner enforces that, as with Uses.
 	// Kept as decoded YAML here; ProvidesFields is the parsed form.
 	Provides any `yaml:"provides,omitempty" json:"provides,omitempty"`
+	// As names what this step writes instead of its adapter's output names
+	// (SPEC §7, §9, ADR-070): a vendor-namespaced field the adapter provides
+	// → the vendor-namespaced field stored. Valid only on enrich/verify steps
+	// whose adapter declares static provides; the planner enforces that.
+	As map[string]string `yaml:"as,omitempty" json:"as,omitempty"`
 	// Of is the referent (SPEC §7, §9, ADR-048): the field whose value a
 	// compose or review step is about — required on a review, an edit on a
 	// compose. The planner validates it exactly as one more uses: entry; the

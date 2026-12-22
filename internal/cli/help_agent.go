@@ -241,7 +241,7 @@ steps:
 	},
 	{
 		Name:        "full-funnel-with-uses",
-		Description: "source (masked) -> ai/filter (uses:, provides:) -> apollo/enrich (reveal past the filter, ADR-043) -> enrich -> ai/compose (uses:) -> deliver, the shape in SPEC.md §9. The vendor adapters are registry entries: install them first with `gtme adapters add apollo/search apollo/enrich harvest/profile harvest/recent-posts`. provides: (ADR-033) declares the judgment fields the filter stores beside its verdict, namespaced by pipeline (apollo-to-instantly.fit) unless marked canonical: true.",
+		Description: "source (masked) -> ai/filter (uses:, provides:) -> apollo/enrich (reveal past the filter, ADR-043) -> enrich -> ai/compose (uses:) -> deliver, the shape in SPEC.md §9. The vendor adapters are registry entries: install them first with `gtme adapters add apollo/search apollo/enrich harvest/profile harvest/recent-posts`. provides: (ADR-033) declares the judgment fields the filter stores beside its verdict, namespaced by pipeline (apollo-to-instantly.fit) unless marked canonical: true. An enrich or verify step names its adapter's output with as: {vendor.field: mine.field} (ADR-070), both names vendor-namespaced: use it when two steps ask one adapter about the same record, so each keeps its own answer and its own cache.",
 		Yaml: `name: apollo-to-instantly
 version: 1
 source:

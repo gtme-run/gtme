@@ -3111,7 +3111,7 @@ decided contract, not shipped behavior.
   using `{{jobTitle}}` is not checked (ADR-066); a custom-variable
   target missing from the sequence is still blocked as before; `make
   check` passes.
-- **M39 — a step names its output (ADR-070; §7, §9). Queued.**
+- **M39 — a step names its output (ADR-070; §7, §9). Built 2026-12-22 (changelog v0.67).**
   `as:` on an enrich or verify step with static provides, checked in
   `gtme plan`, applied after the manifest check and before the ledger
   write, and read by both cache rules. Acceptance, offline, with a fixture
@@ -3502,6 +3502,19 @@ one session reads the same both ways (ADR-064).
 Format: [Keep a Changelog](https://keepachangelog.com/). This project does
 not yet have numbered releases; entries are keyed by the reconciliation
 pass that produced them.
+
+### v0.67 — 2026-12-22 (M39 build: `as:`, built)
+**Changed:** §11 M39 marked built; no normative text changed. Behavioural
+notes from the build: a value that is any other field the adapter
+provides is refused even when that field is renamed too, so a map can't
+swap two names; an adapter with open-ended provides that returns an
+undeclared field under a mapped name fails that record; a step with `as:`
+records the map in its `claimed` event's detail, which is how a later run
+tells which `as:` an answer was given under, and a value with no such
+detail (everything written before this build) is an answer without `as:`;
+a need for the adapter's name that only a mapped step provides fails plan
+naming the step and the name it writes. `spec/schemas/pipeline.schema.json`
+gains `as`. No wire, ledger DDL or exit-code change.
 
 ### v0.66 — 2026-12-21 (ADR-070 reconciliation: `as:`; build queued as M39)
 **Added:** §7 and §9: `as:`, a step key that renames an installed

@@ -2749,6 +2749,47 @@ that shift is a stated property of the design, not a side effect.
 `spec/binding-schema.json` (`amount_usd` anyOf) and `spec/ledger.sql`
 ride the build, machine-compared as always.
 
+### 2026-12-22 — M39 internals: `as:` (ADR-070)
+**Question:** How the second cache rule tells which `as:` an answer was
+given under, when `field_values` names the run and the adapter but not the
+step and the DDL may not change; where the rename sits; and what a
+colliding value is.
+**Choice:** (1) **The map goes on the `claimed` event.** A step with `as:`
+writes it as that event's detail, `{"as": {...}}`; a step without one
+writes the event as before, with no detail. A run's steps are strictly
+ordered and each claims a record before its session opens, so the step
+that wrote a value is the last one to claim the record before it.
+`LastAnswerBySource` (was `LastWriteBySource`) walks the adapter's writes
+for the record newest first and returns the first whose claim carries the
+same map. A value with no run, no claim or no detail is an answer without
+`as:`, which is what every earlier ledger holds, so nothing is migrated.
+(2) **The rename happens once, in `applyRecord`**, after the manifest
+check and before the registry check, on fields and confidences together;
+the ledger write, identity keys, references and what passes downstream
+read the renamed map. The raw payload is kept as the adapter sent it.
+(3) **A value may not be any other name the adapter provides**, renamed or
+not. §7 says "another output of the same step", and a swap or a shift
+(`a: b, b: c`) would store one field's data under a name that means
+another everywhere else. (4) **An open-ended adapter's surprise field.**
+One that lands on a mapped name fails the record, since plan could not
+see it and storing either value would lose the other. (5) An empty `as:`
+is no `as:`. (6) `gtme plan --viz` labels its edges with the new names
+only: the adapter's name is in the listing, and the edge labels are
+already truncated to fit.
+**Why:** A `done` event would carry the map too, but it is written after
+the values, so a crash between the two would leave a mapped answer that
+looks unmapped, and the unmapped step would then be skipped on it. The
+run's `config_json` names every step's `as:`, but not which step wrote a
+value, and `--resume` rewrites it when the file was edited. The claim is
+right in both cases. The lookup is a short walk back along
+`step_events`' primary key (`+run_id` keeps SQLite off the run index,
+which would read the whole run per record): 5,000 lookups in a
+25,000-event run took 0.08 s.
+**Spec impact:** None beyond ADR-070. Covered by
+`TestLastAnswerBySource`, `TestRenameOutput`,
+`TestCheckAsRefusesTheAdaptersOtherNames` and
+`test/e2e/step_output_as_test.go`.
+
 ### 2026-10-05 — Backlog wording and small fixes (#97, #116, #124, #130, #138, #140, #141, #158, #159, #165, #169, #170)
 
 **Question:** Twelve open issues each named a line the binary prints that

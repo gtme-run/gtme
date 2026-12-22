@@ -167,7 +167,7 @@ total: $0 spent, $0.0000+? avoided via cache (4 records skipped)
 
 ## One step asks every question
 
-**When an engine writes every answer into one field, ask every question in one step.** The registry [binding](/concepts/adapter-tiers) `typesafe/ask` sends a record and a set of questions to TypeSafe's Jev model and writes all the answers to one field, `typesafe.answers`, keyed by question name. A `noul` question gets back a probability from 0 to 1 that the answer is yes. A binding caches by its fields, so a second `typesafe/ask` step on the same record finds `typesafe.answers` current and is skipped. Here's the step, which needs `TYPESAFE_API_KEY`, and the filter that reads it:
+**When an engine writes every answer into one field, ask every question in one step.** The registry [binding](/concepts/adapter-tiers) `typesafe/ask` sends a record and a set of questions to TypeSafe's Jev model and writes all the answers to one field, `typesafe.answers`, keyed by question name. A `noul` question gets back a probability from 0 to 1 that the answer is yes. A binding caches by its fields, so a second `typesafe/ask` step on the same record finds `typesafe.answers` current and is skipped unless it has `as:`. Here's the step, which needs `TYPESAFE_API_KEY`, and the filter that reads it:
 
 ```yaml
   - id: ask
@@ -192,6 +192,8 @@ total: $0 spent, $0.0000+? avoided via cache (4 records skipped)
 The step before it builds `typesafe.state`, the JSON the questions are about, with a `sql/transform`. The evidence check is one more question in the same set.
 
 Ask every question of every record, even one whose answer the SQL may ignore. "Only ask about budget if the fit is high" is a decision, and it belongs in the filter. Jev bills input tokens only, $0.042 per million, so a question adds its own words to each call and nothing for the answer. Adding one later costs more: the binding treats `typesafe.answers` as current for its 30-day [cache window](/concepts/facts) whatever the questions were, so you'd set `cache: 0d` and ask every record again. An `ai/*` step behaves the same way for a different reason: a new field in `provides:` changes its judgment signature, and every record is judged again.
+
+A second ask is right when its questions depend on what earlier steps found. Give it `as: { typesafe.answers: detail.answers }` to keep its answers and cache separate ([ADR-070](/decisions#adr-070)).
 
 ## The shape it replaces
 

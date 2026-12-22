@@ -172,6 +172,7 @@ A deliver step like `out` is an ordinary entry, so a pipeline can have none, one
 | `uses:` | Filter, compose, and review steps, as [Steps and roles](/concepts/steps-and-roles) defines them | Lists the fields the step reads. Plan checks that an earlier step provides each one, and the step sees only these. |
 | `provides:` | The same steps | Declares the fields the step writes. A bare name like `subject` lands as `hello.subject`, prefixed with the pipeline's `name`. |
 | `template:` under `with:` | The same steps | Holds the step's text: a prompt for an `ai/*` step, or copy rendered per record for `text/compose`. It's a string or `{file: path}`. |
+| `as:` | Enrich and verify steps, except `sql/transform` and `http/enrich`, which name their own output | Renames a namespaced field the adapter writes, as in `demo.score: recheck.score`. Two steps can then use one adapter on the same record, each with its own value and its own cache. |
 | `when:` | Any step after the source | Takes `STEP_ID.passed`, where `STEP_ID` is an earlier filter step. A fail verdict already stops a record at the filter, so `when:` holds the records it never judged, like one skipped for a missing field. It also shows a reviewer that the paid step comes after the judgment. |
 | `cache:` | Enrich, verify, and AI steps | Sets a freshness window like `30d`, overriding the adapter's default. Enrich and verify steps skip a record whose value is still current, and an AI step reuses a judgment only that long. |
 | `variables:` | Deliver steps | Maps the target's field names to ledger fields, as in `score: demo.score`. |
@@ -221,7 +222,7 @@ That's it. Whatever file you or your agent writes next gets the same check befor
 
 **Fields a prompt or template mentions are declared, so plan can check them.** An adapter's manifest, its declaration of what it needs and provides, can't know which fields a prompt or an email template mentions. [ADR-004](/decisions#adr-004) added `uses:` for AI steps, and [ADR-019](/decisions#adr-019) applied the same rule to `variables:` on deliver steps. The cost is typing a field name twice, in the text and in `uses:`.
 
-**A vendor's field names appear only at the two ends.** `columns:` on the source and `variables:` on a deliver step are the only places a file maps someone else's names to gtme's ([ADR-018](/decisions#adr-018)). Every step between them uses canonical or namespaced names, so plan can prove the file holds together. A computed field gets its own `sql/transform` step.
+**A vendor's field names appear only at the two ends.** `columns:` on the source and `variables:` on a deliver step are the only places a file maps someone else's names to gtme's ([ADR-018](/decisions#adr-018)). Every step between them uses canonical or namespaced names, so plan can prove the file holds together. `as:` keeps to that: it only swaps one namespaced name for another ([ADR-070](/decisions#adr-070)). A computed field gets its own `sql/transform` step.
 
 **The runner accepts only the keys the schema lists.** SPEC.md [§9](/spec#9-pipelineyaml--decided) is the whole format, with no loops and no branches. We think that's the right trade for a file an agent writes and a person approves.
 
